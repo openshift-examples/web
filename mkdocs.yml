@@ -146,6 +146,7 @@ nav:
           - "Cluster Installation": cluster-installation/disconnected/installation.md
           - "Operator Installation": cluster-installation/disconnected/operators.md
       - SNO on OCP-V: cluster-installation/sno-on-ocpv/index.md
+      - Virtualized Control Plane: cluster-installation/virtualized-control-plane/index.md
       - Agent-based (proxy): cluster-installation/agent-base-proxy/index.md
       - VMware/vSphere:
           - cluster-installation/vmware/index.md
