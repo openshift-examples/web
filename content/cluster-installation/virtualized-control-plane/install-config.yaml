@@ -30,20 +30,20 @@ platform:
     hosts:
       - name: node-0tfcw7
         role: master
-        BootMACAddress: 02:d8:6d:00:00:4a	
+        BootMACAddress: 02:d8:6d:00:00:4a
         bmc:
           address: redfish://ff-node-0tfcw7-rbohne-fakefish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/1
           username: "fakefish"
           password: "fakefish"
-          disableCertificateVerification: True
+          disableCertificateVerification: true
       - name: node-ovacww
         role: master
-        BootMACAddress: 02:d8:6d:00:00:4b	
+        BootMACAddress: 02:d8:6d:00:00:4b
         bmc:
           address: redfish://ff-node-ovacww-rbohne-fakefish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/1
           username: "fakefish"
           password: "fakefish"
-          disableCertificateVerification: True
+          disableCertificateVerification: true
       - name: node-puyubl
         role: master
         BootMACAddress: 02:d8:6d:00:00:4c
@@ -51,7 +51,7 @@ platform:
           address: redfish://ff-node-puyubl-rbohne-fakefish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/1
           username: "fakefish"
           password: "fakefish"
-          disableCertificateVerification: True
+          disableCertificateVerification: true
     apiVIPs:
       - "10.32.98.7"
     ingressVIPs:
