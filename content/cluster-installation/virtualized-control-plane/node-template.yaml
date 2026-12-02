@@ -23,14 +23,14 @@ objects:
           automountServiceAccountToken: true
           serviceAccountName: fakefish
           containers:
-          - image: quay.io/rbohne/fakefish:kubevirt-20250519T133755
-            name: fakefish
-            resources: {}
-            args:
-            - "--remote-bmc"
-            - ${NAME}_${NAMESPACE}
-            - "--tls-mode"
-            - "disabled"
+            - image: quay.io/rbohne/fakefish:kubevirt-20250519T133755
+              name: fakefish
+              resources: {}
+              args:
+                - "--remote-bmc"
+                - ${NAME}_${NAMESPACE}
+                - "--tls-mode"
+                - "disabled"
   - apiVersion: v1
     kind: Service
     metadata:
@@ -39,10 +39,10 @@ objects:
       name: ff-${NAME}
     spec:
       ports:
-      - name: http
-        port: 9000
-        protocol: TCP
-        targetPort: 9000
+        - name: http
+          port: 9000
+          protocol: TCP
+          targetPort: 9000
       selector:
         app: ff-${NAME}
       type: ClusterIP
@@ -68,19 +68,19 @@ objects:
       namespace: ${NAMESPACE}
     spec:
       dataVolumeTemplates:
-      - metadata:
-          creationTimestamp: null
-          name: ${NAME}-root
-        spec:
-          source:
-            blank: {}
-          storage:
-            accessModes:
-            - ReadWriteMany
-            resources:
-              requests:
-                storage: 120Gi
-            storageClassName: ocs-storagecluster-ceph-rbd-virtualization
+        - metadata:
+            creationTimestamp: null
+            name: ${NAME}-root
+          spec:
+            source:
+              blank: {}
+            storage:
+              accessModes:
+                - ReadWriteMany
+              resources:
+                requests:
+                  storage: 120Gi
+              storageClassName: ocs-storagecluster-ceph-rbd-virtualization
       runStrategy: Manual
       template:
         spec:
@@ -90,13 +90,13 @@ objects:
               cores: 16
             devices:
               disks:
-              - disk:
-                  bus: virtio
-                name: root
+                - disk:
+                    bus: virtio
+                  name: root
               interfaces:
-              - bridge: {}
-                model: virtio
-                name: coe
+                - bridge: {}
+                  model: virtio
+                  name: coe
             machine:
               type: pc-q35-rhel9.4.0
             memory:
@@ -107,18 +107,18 @@ objects:
               requests:
                 memory: 32Gi
           networks:
-          - multus:
-              networkName: coe-bridge
-            name: coe
+            - multus:
+                networkName: coe-bridge
+              name: coe
           volumes:
-          - dataVolume:
-              name: ${NAME}-root
-            name: root
+            - dataVolume:
+                name: ${NAME}-root
+              name: root
 parameters:
-- description: VM name
-  from: node-[a-z0-9]{6}
-  generate: expression
-  name: NAME
-- description: Namespace of the DataSource
-  name: NAMESPACE
-  required: true
+  - description: VM name
+    from: node-[a-z0-9]{6}
+    generate: expression
+    name: NAME
+  - description: Namespace of the DataSource
+    name: NAMESPACE
+    required: true

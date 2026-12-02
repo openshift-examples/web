@@ -39,4 +39,3 @@ curl -s -d '{"ResetType":"Off"}' \
 
 
 ```
-
