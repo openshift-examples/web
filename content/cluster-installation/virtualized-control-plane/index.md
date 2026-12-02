@@ -2,22 +2,18 @@
 title: Virtual BMC
 linktitle: Virtual BMC
 description: Virtual BMC with VM's on KubeVirt / OCP-V
-tags: ['cnv', 'kubevirt','ocp-v','v4.18','bmc','fakefish']
+tags: ['cnv', 'kubevirt','ocp-v','v5.0','bmc','fakefish']
 ---
-# Virtual BMC with VM's on KubeVirt / OCP-V
+# Virtualized control planes
 
-Two options available, lets go with fakefish:
-
-* https://github.com/starbops/kubevirtbmc
-* NEW: https://github.com/v1k0d3n/kubevirt-redfish
-* https://github.com/openshift-metal3/fakefish/tree/main/kubevirt_scripts
+[Official documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualized_control_planes/index)
 
 Tested with:
 
 |Component|Version|
 |---|---|
-|OpenShift|v4.18|
-|OpenShift Virt|v4.18|
+|OpenShift|v5.0.3|
+|OpenShift Virt|v5.0.3|
 
 ## Simple single VM example
 
