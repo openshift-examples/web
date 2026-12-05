@@ -86,8 +86,16 @@ objects:
         spec:
           architecture: amd64
           domain:
+            firmware:
+              bootloader:
+                efi:
+                  secureBoot: false
             cpu:
               cores: 16
+              features:
+                - name: vmx
+                  policy: require
+              model: Haswell-v4
             devices:
               disks:
                 - disk:
