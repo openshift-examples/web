@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vcp-control-plane-pdb
+  namespace: rbohne-vcp1
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      vcp-cluster: vcp1

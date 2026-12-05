@@ -1,0 +1,229 @@
+apiVersion: v1
+metadata:
+  name: rbohne-vcp1
+baseDomain: coe.muc.redhat.com
+controlPlane:
+  architecture: amd64
+  hyperthreading: Enabled
+  name: master
+  replicas: 3
+  platform:
+    baremetal: {}
+
+compute:
+  - name: worker
+    architecture: amd64
+    hyperthreading: Enabled
+    replicas: 2
+    platform:
+      baremetal: {}
+
+networking:
+  networkType: OVNKubernetes
+  clusterNetwork:
+    - cidr: 10.128.0.0/14
+      hostPrefix: 23
+  serviceNetwork:
+    - 172.30.0.0/16
+  machineNetwork:
+    - cidr: 10.32.96.0/20
+platform:
+  baremetal:
+    provisioningNetwork: Disabled
+    apiVIPs:
+      - 10.32.98.7
+    ingressVIPs:
+      - 10.32.98.8
+    hosts:
+      - name: control-plane-0
+        role: master
+        bootMACAddress: 0E:C0:EF:20:62:0D
+        bootMode: UEFI
+        rootDeviceHints:
+          deviceName: /dev/vda
+        bmc:
+          address: redfish-virtualmedia+https://kubevirt-redfish-kubevirt-redfish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0
+          username: admin
+          password: redhat
+          disableCertificateVerification: false
+        networkConfig:
+          interfaces:
+            - name: eth0
+              type: ethernet
+              state: up
+              mtu: 1450
+              mac-address: 0E:C0:EF:20:62:0D
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.13
+                    prefix-length: 24
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: eth0
+                table-id: 254
+
+      - name: control-plane-1
+        role: master
+        bootMACAddress: 0E:C0:EF:20:62:0E
+        bootMode: UEFI
+        rootDeviceHints:
+          deviceName: /dev/vda
+        bmc:
+          address: redfish-virtualmedia+https://kubevirt-redfish-kubevirt-redfish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-1
+          username: admin
+          password: redhat
+          disableCertificateVerification: false
+        networkConfig:
+          interfaces:
+            - name: eth0
+              type: ethernet
+              state: up
+              mtu: 1450
+              mac-address: 0E:C0:EF:20:62:0E
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.14
+                    prefix-length: 24
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: eth0
+                table-id: 254
+
+      - name: control-plane-2
+        role: master
+        bootMACAddress: 0E:C0:EF:20:62:0F
+        bootMode: UEFI
+        rootDeviceHints:
+          deviceName: /dev/vda
+        bmc:
+          address: redfish-virtualmedia+https://kubevirt-redfish-kubevirt-redfish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-2
+          username: admin
+          password: redhat
+          disableCertificateVerification: false
+        networkConfig:
+          interfaces:
+            - name: eth0
+              type: ethernet
+              state: up
+              mtu: 1450
+              mac-address: 0E:C0:EF:20:62:0F
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.15
+                    prefix-length: 24
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: eth0
+                table-id: 254
+
+      - name: worker-0
+        role: worker
+        bootMACAddress: 0E:C0:EF:20:62:10
+        bootMode: UEFI
+        rootDeviceHints:
+          deviceName: /dev/vda
+        bmc:
+          address: redfish-virtualmedia+https://kubevirt-redfish-kubevirt-redfish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-0
+          username: admin
+          password: redhat
+          disableCertificateVerification: false
+        networkConfig:
+          interfaces:
+            - name: eth0
+              type: ethernet
+              state: up
+              mtu: 1450
+              mac-address: 0E:C0:EF:20:62:10
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.16
+                    prefix-length: 24
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: eth0
+                table-id: 254
+
+      - name: worker-1
+        role: worker
+        bootMACAddress: 0E:C0:EF:20:62:11
+        bootMode: UEFI
+        rootDeviceHints:
+          deviceName: /dev/vda
+        bmc:
+          address: redfish-virtualmedia+https://kubevirt-redfish-kubevirt-redfish.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-1
+          username: admin
+          password: redhat
+          disableCertificateVerification: false
+        networkConfig:
+          interfaces:
+            - name: eth0
+              type: ethernet
+              state: up
+              mtu: 1450
+              mac-address: 0E:C0:EF:20:62:11
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.17
+                    prefix-length: 24
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: eth0
+                table-id: 254
+
+pullSecret: '<your pull secret>'
+sshKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEQM82o2imwpHyGVO7DxCNbdE0ZWnkp6oxdawb7/MOCT coe-muc'

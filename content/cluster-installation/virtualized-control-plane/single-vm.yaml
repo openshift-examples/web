@@ -25,6 +25,15 @@ spec:
         tentant: tentant
     spec:
       domain:
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: false
+        cpu:
+          features:
+            - name: vmx
+              policy: require
+          model: Haswell-v4
         devices:
           disks:
             - disk:
