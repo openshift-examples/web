@@ -1,0 +1,6 @@
+[
+  {"op": "add", "path": "/spec/template/spec/resourceClaims",
+   "value": [{"name": "gpu", "resourceClaimTemplateName": "gpu-x1"}]},
+  {"op": "add", "path": "/spec/template/spec/containers/0/resources/claims",
+   "value": [{"name": "gpu"}]}
+]

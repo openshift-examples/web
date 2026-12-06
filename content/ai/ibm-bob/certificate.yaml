@@ -1,0 +1,16 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: bob-public-cert
+  namespace: ibm-bob
+spec:
+  commonName: api.bob.ibm-bob.apps.cluster.example.com
+  dnsNames:
+    - api.bob.ibm-bob.apps.cluster.example.com
+    - bob.ibm-bob.apps.cluster.example.com
+    - bob-keycloak.ibm-bob.apps.cluster.example.com
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: cloudflare-acme-issuer # any ACME/Let's Encrypt issuer
+  secretName: bob-public-cert

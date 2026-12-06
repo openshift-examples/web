@@ -303,6 +303,10 @@ nav:
       - Cluster Configurator: operators/cluster-configurator.md
       - Simple Application Operator - WiP: operators/simple-application-operator.md
 
+  - AI:
+      - ai/index.md
+      - IBM Bob on Fusion HCI: ai/ibm-bob/index.md
+
   - Virtualization:
       - kubevirt/index.md
       - Application Aware Quota: kubevirt/application-aware-quota/index.md

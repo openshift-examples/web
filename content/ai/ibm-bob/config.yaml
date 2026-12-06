@@ -1,0 +1,9 @@
+# bobctl config.yaml (copy of config-template.yaml, only changed values)
+global:
+  operatorNamespace: ibm-bob-operators
+  instanceNamespace: ibm-bob
+  fileStorageClass: "ocs-storagecluster-cephfs"    # RWX
+  blockStorageClass: "ocs-storagecluster-ceph-rbd" # RWO
+  imagePullSecretName: ibm-entitlement-key
+bob:
+  externalDomain: apps.cluster.example.com
