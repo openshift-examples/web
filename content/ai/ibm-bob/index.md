@@ -162,6 +162,7 @@ oc get isvc,resourceclaims -n ibm-bob-model-server
 ```
 
 !!! tip "Lessons learned"
+
     * Exit code **137** (OOMKilled) at `--max-model-len=262144` with a 64Gi limit. Either increase the memory limit and lower `--max-num-seqs`, or stay at 64k.
     * `--tensor-parallel-size` must match the number of GPUs in the claim.
     * Without `/dev/shm` (emptyDir, `medium: Memory`), NCCL fails with TP > 1.
@@ -195,6 +196,7 @@ oc get isvc,resourceclaims -n ibm-bob-model-server
 ```
 
 !!! note
+
     * The model names `premium-ide`, `security` and `background` are **mandatory**. Without them, bobctl fails with `missing required model entry`. Here all three point to the same model server, but it only serves `premium-ide`. For a fully working Bob, provide models for `security` and `background` too, either as extra served model names or as separate model servers.
     * `openai_compatible.model` must be a name that vLLM serves. The runtime uses `--served-model-name={{.Name}}`, i.e. `premium-ide`. If requests get a 404, check `curl .../v1/models` and align the two names.
     * The ISVC above has `enable-auth: "true"`. If the gateway gets 401/403, either use an `api_key` or set `enable-auth: "false"` for cluster-internal use.
