@@ -1,0 +1,32 @@
+# ./bobctl update-model-config --model-config model-gateway-config.yaml
+#
+# Required model_name slots: premium-ide, security, background
+# provider/family/version must exist in Bob's alias table (see Bob README);
+# Nemotron 3.5 Super is not listed -> closest entry nvidia/nemotron/3-ultra
+x-providers: # ignored by the gateway, YAML scratchpad for anchors
+  inference_service: &isvc
+    openai_compatible:
+      model: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4
+      base_url: "http://premium-ide-predictor.ibm-bob-model-server.svc.cluster.local:8080" # /v1/chat/completions is appended
+    model_info:
+      exposed: true
+      provider: nvidia
+      family: nemotron
+      version: "3-ultra"
+      max_input_tokens: 65536     # = vLLM --max-model-len
+      supports_vision: false
+      mode: chat
+
+models:
+  - <<: *isvc
+    model_name: premium-ide
+  - <<: *isvc
+    model_name: security
+  - <<: *isvc
+    model_name: background
+
+routers:
+  - name: router
+    strategy: static
+    static:
+      default_model: premium-ide

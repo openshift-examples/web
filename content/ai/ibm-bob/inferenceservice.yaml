@@ -1,0 +1,66 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: premium-ide
+  namespace: ibm-bob-model-server
+  annotations:
+    modelFormat: vLLM
+    opendatahub.io/hardware-profile-name: nvidia-gpu-dra
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: premium-ide
+    security.opendatahub.io/enable-auth: "true"
+    serving.kserve.io/deploymentMode: Standard
+  labels:
+    networking.kserve.io/visibility: exposed
+    opendatahub.io/dashboard: "true"
+spec:
+  predictor:
+    automountServiceAccountToken: false
+    deploymentStrategy:
+      type: Recreate
+    minReplicas: 1
+    maxReplicas: 1
+    timeout: 30
+    # GPUs via DRA, no nvidia.com/gpu resource requests
+    resourceClaims:
+      - name: gpu
+        resourceClaimTemplateName: gpu-x4
+    model:
+      runtime: premium-ide
+      modelFormat:
+        name: vLLM
+      protocolVersion: v2
+      storageUri: hf://nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4
+      args:
+        - --trust-remote-code
+        - --max-model-len=65536            # 262144 was OOMKilled (exit 137) with 64Gi
+        - --max-num-seqs=128
+        - --tensor-parallel-size=4         # = number of GPUs in the claim
+        - --speculative-config={"method":"mtp","num_speculative_tokens":5}
+        - --enable-auto-tool-choice
+        - --tool-call-parser=qwen3_coder
+        - --reasoning-parser=nemotron_v3
+        - --kernel-config={"enable_flashinfer_autotune":false}
+      env:
+        - name: NCCL_DEBUG
+          value: INFO
+        - name: NCCL_P2P_DISABLE
+          value: "1"
+      resources:
+        claims:
+          - name: gpu
+        requests:
+          cpu: "32"
+          memory: 64Gi
+        limits:
+          cpu: "32"
+          memory: 64Gi
+      volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+    volumes:
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 8Gi

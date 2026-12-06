@@ -1,0 +1,26 @@
+# CPU/memory-only profile for workloads that get their GPU through a DRA ResourceClaim.
+# Do NOT add nvidia.com/gpu here: with DRA nothing provides that extended resource.
+apiVersion: infrastructure.opendatahub.io/v1
+kind: HardwareProfile
+metadata:
+  name: nvidia-gpu-dra
+  namespace: redhat-ods-applications
+  annotations:
+    opendatahub.io/display-name: "NVIDIA GPU (DRA) - CPU/Memory"
+    opendatahub.io/description: "Use together with a ResourceClaimTemplate for gpu.nvidia.com"
+    opendatahub.io/disabled: "false"
+    opendatahub.io/dashboard-feature-visibility: '[]'
+spec:
+  identifiers:
+    - identifier: cpu
+      displayName: CPU
+      resourceType: CPU
+      minCount: 1
+      maxCount: 64
+      defaultCount: 4
+    - identifier: memory
+      displayName: Memory
+      resourceType: Memory
+      minCount: 2Gi
+      maxCount: 256Gi
+      defaultCount: 16Gi
