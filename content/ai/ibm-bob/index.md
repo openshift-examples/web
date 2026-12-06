@@ -3,7 +3,7 @@ title: IBM Bob on IBM Fusion HCI
 linktitle: IBM Bob
 description: Self-hosted IBM Bob with a local Nemotron model on OpenShift AI, GPUs via DRA
 tags: ['ai','ibm-bob','rhoai','kserve','vllm','dra','fusion','v4.22']
-icon: material/robot-outline
+icon: ibm/bob_head
 render_macros: false
 ---
 # IBM Bob on IBM Fusion HCI
