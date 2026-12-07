@@ -25,6 +25,7 @@ and benefit from the expertise shared in this repository.
 
 |Date|Headline|
 |---|---|
+|2026-12-07|[New AI chapter: IBM Bob on IBM Fusion HCI](ai/ibm-bob/)|
 |2026-07-30|[OpenShift Virtualization Terraform example](kubevirt/terraform/)|
 |2026-07-30|[Update OpenShift Virtualization Ansible example](kubevirt/ansible/)|
 |2026-07-30|[Audit Log Forwarding to Rsyslog](cluster-configuration/logging/forwarding-demo/)|
