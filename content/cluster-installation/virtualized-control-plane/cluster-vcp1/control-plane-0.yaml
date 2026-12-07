@@ -1,0 +1,85 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: control-plane-0
+  namespace: rbohne-vcp1
+  labels:
+    redfish-enabled: "true"
+    vcp-cluster: vcp1
+spec:
+  runStrategy: Halted
+  dataVolumeTemplates:
+    - metadata:
+        name: control-plane-0-disk
+      spec:
+        source:
+          blank: {}
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          volumeMode: Block
+          resources:
+            requests:
+              storage: 120Gi
+          storageClassName: odf-replica-two-block
+  template:
+    metadata:
+      labels:
+        redfish-enabled: "true"
+        vcp-cluster: vcp1
+    spec:
+      evictionStrategy: None
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  vcp-cluster: vcp1
+              topologyKey: kubernetes.io/hostname
+      readinessProbe:
+        guestAgentPing: {}
+        initialDelaySeconds: 120
+        periodSeconds: 20
+        timeoutSeconds: 10
+        failureThreshold: 3
+        successThreshold: 3
+      domain:
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: false
+        rebootPolicy: Terminate
+        cpu:
+          cores: 8
+          features:
+            - name: vmx
+              policy: require
+          model: Haswell-v4
+        memory:
+          guest: 16Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              macAddress: 0E:C0:EF:20:62:0D
+              bridge: {}
+      networks:
+        - name: default
+          multus:
+            networkName: localnet-br-ex-coe
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: control-plane-0-disk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              hostname: control-plane-0
+              user: core
