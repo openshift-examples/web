@@ -34,7 +34,7 @@ spec:
       storageUri: hf://nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4
       args:
         - --trust-remote-code
-        - --max-model-len=65536            # 262144 was OOMKilled (exit 137) with 64Gi
+        - --max-model-len=65536            # limitation of this test setup, Bob expects ~270k (262144 OOMKilled with 64Gi)
         - --max-num-seqs=128
         - --tensor-parallel-size=4         # = number of GPUs in the claim
         - --speculative-config={"method":"mtp","num_speculative_tokens":5}

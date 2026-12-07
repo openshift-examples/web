@@ -18,6 +18,14 @@ Self-hosted [IBM Bob](https://github.com/IBM/ibm-bob) (AI SDLC partner / IDE) wi
     (`--served-model-name={{.Name}}`). Requests for `security` and `background`
     have no matching model, so Bob is not fully working with this setup.
 
+!!! danger "Context window limited to 64k tokens"
+    The Bob client is designed for a context window of about **270k tokens**.
+    This setup limits vLLM to `--max-model-len=65536` (and the gateway to
+    `max_input_tokens: 65536`) because 262144 was OOMKilled with a 64Gi memory
+    limit on our hardware. This **significantly reduces Bob's experience and
+    performance**. For a real setup, size the model server for at least
+    262144 tokens and set `max_input_tokens` to match.
+
 Official documentation:
 
 * [IBM Bob – on-premises installation](https://bob.ibm.com/docs/ide/enterprise/on-premises/installation/model-serving)
@@ -163,7 +171,7 @@ oc get isvc,resourceclaims -n ibm-bob-model-server
 
 !!! tip "Lessons learned"
 
-    * Exit code **137** (OOMKilled) at `--max-model-len=262144` with a 64Gi limit. Either increase the memory limit and lower `--max-num-seqs`, or stay at 64k.
+    * Exit code **137** (OOMKilled) at `--max-model-len=262144` with a 64Gi limit. Increase the memory limit and lower `--max-num-seqs` to reach the context window Bob expects. 64k works, but limits Bob (see the context window warning above).
     * `--tensor-parallel-size` must match the number of GPUs in the claim.
     * Without `/dev/shm` (emptyDir, `medium: Memory`), NCCL fails with TP > 1.
 
