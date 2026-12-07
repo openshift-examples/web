@@ -13,7 +13,7 @@ x-providers: # ignored by the gateway, YAML scratchpad for anchors
       provider: nvidia
       family: nemotron
       version: "3-ultra"
-      max_input_tokens: 65536     # = vLLM --max-model-len
+      max_input_tokens: 65536     # = vLLM --max-model-len; Bob expects ~270k, see disclaimer
       supports_vision: false
       mode: chat
 
