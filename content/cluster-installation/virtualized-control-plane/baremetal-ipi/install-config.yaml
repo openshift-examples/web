@@ -230,5 +230,5 @@ platform:
                 next-hop-interface: eth0
                 table-id: 254
 
-pullSecret: '< pull secreted removed>'
-sshKey: 'ssh-ed25519 ....'
+pullSecret: '<your pull secret>'
+sshKey: '<your ssh public key>'
