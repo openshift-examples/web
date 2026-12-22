@@ -32,7 +32,14 @@ Tested with:
 |OpenShift|v5.0.3|
 |OpenShift Virt|v5.0.3|
 
-## Overview
+## Lab environment
+
+This chapter prepares the hosting cluster: it installs KubeVirt Redfish and creates
+the VMs for the example cluster. All files are in the directory `lab-environment/`.
+After this chapter, the VMs behave like bare metal hosts with a Redfish BMC and you
+can continue with one of the [installation methods](#installation-methods).
+
+### Example cluster
 
 The example cluster `rbohne-vcp1` consists of three control plane and two worker
 VMs in the namespace `rbohne-vcp1` on the hosting cluster:
@@ -47,7 +54,7 @@ VMs in the namespace `rbohne-vcp1` on the hosting cluster:
 
 The MAC addresses must match in the VM manifests and in `install-config.yaml`.
 
-## Install KubeVirt Redfish
+### Install KubeVirt Redfish
 
 Create the namespace for the cluster:
 
@@ -55,7 +62,7 @@ Create the namespace for the cluster:
 oc new-project rbohne-vcp1
 ```
 
-Adjust `kubevirt-redfish/secret.yaml` before you apply it:
+Adjust `lab-environment/kubevirt-redfish/secret.yaml` before you apply it:
 
 * `chassis[].namespace`: the namespace of the VMs
 * `authentication.users[].password.hash`: bcrypt hash of the Redfish password,
@@ -69,76 +76,76 @@ KubeVirt Redfish can only manage VMs in its own namespace.
 === "Local copy"
 
     ```shell
-    oc apply -k kubevirt-redfish/
+    oc apply -k lab-environment/kubevirt-redfish/
     ```
 
 === "oc apply -k URL"
 
     ```shell
-    oc apply -k "https://github.com/openshift-examples/web/content/cluster-installation/virtualized-control-plane/kubevirt-redfish?ref=main"
+    oc apply -k "https://github.com/openshift-examples/web/content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish?ref=main"
     ```
 
     This applies the manifests unchanged, including the example `secret.yaml`
     (namespace `rbohne-vcp1`, example password hash and storage class).
     Use a local copy if you need different values.
 
-???+ note "KubeVirt Redfish manifests"
+??? note "KubeVirt Redfish manifests"
 
     === "kustomization.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/kustomization.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/kustomization.yaml"
         ```
 
     === "namespace.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/namespace.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/namespace.yaml"
         ```
 
     === "serviceaccount.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/serviceaccount.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/serviceaccount.yaml"
         ```
 
     === "clusterrole.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/clusterrole.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/clusterrole.yaml"
         ```
 
     === "clusterrolebinding.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/clusterrolebinding.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/clusterrolebinding.yaml"
         ```
 
     === "secret.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/secret.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/secret.yaml"
         ```
 
     === "deployment.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/deployment.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/deployment.yaml"
         ```
 
     === "service.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/service.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/service.yaml"
         ```
 
     === "route.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/kubevirt-redfish/route.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/route.yaml"
         ```
 
-## Create the virtual machines
+### Create the virtual machines
 
 Important settings in the VM manifests:
 
@@ -155,23 +162,47 @@ The selector matches the worker VMs too.
 
 ```shell title="Create VMs and PodDisruptionBudget"
 for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
-  oc apply -f virtual-machines/${vm}.yaml
+  oc apply -f lab-environment/virtual-machines/${vm}.yaml
 done
-oc apply -f virtual-machines/pdb.yaml
+oc apply -f lab-environment/virtual-machines/pdb.yaml
 ```
 
-???+ note "VM and PodDisruptionBudget manifests"
+??? note "VM and PodDisruptionBudget manifests"
 
     === "control-plane-0.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/virtual-machines/control-plane-0.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/control-plane-0.yaml"
+        ```
+
+    === "control-plane-1.yaml"
+
+        ```yaml
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/control-plane-1.yaml"
+        ```
+
+    === "control-plane-2.yaml"
+
+        ```yaml
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/control-plane-2.yaml"
+        ```
+
+    === "worker-0.yaml"
+
+        ```yaml
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/worker-0.yaml"
+        ```
+
+    === "worker-1.yaml"
+
+        ```yaml
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/worker-1.yaml"
         ```
 
     === "pdb.yaml"
 
         ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/virtual-machines/pdb.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/pdb.yaml"
         ```
 
 ### Check the Redfish API
@@ -207,8 +238,8 @@ Example output with only the control plane VMs deployed:
 
 ## Installation methods
 
-The VMs now behave like bare metal hosts with a Redfish BMC. You can install the
-cluster with different methods:
+After you prepared the [lab environment](#lab-environment), install the cluster
+with one of these methods:
 
 |Method|Who boots the hosts|Status|
 |---|---|---|
@@ -488,35 +519,3 @@ Other kernel arguments that help with initramfs network problems:
     Management (RHACM) or the multicluster engine (MCE) installs the cluster from
     `ClusterInstance` / `BareMetalHost` resources and uses the same KubeVirt Redfish
     endpoints as BMC addresses.
-
-## Alternative: fakefish
-
-Before KubeVirt Redfish, this setup used the community project
-[fakefish](https://github.com/openshift-metal3/fakefish/tree/main/kubevirt_scripts):
-one fakefish deployment per VM (see `node-template.yaml` and `single-vm-vbmc.yaml`).
-fakefish uses different Redfish paths:
-
-```shell
-export HOST="ff-node-oi5cyy-rbohne-fakefish.apps.isar.coe.muc.redhat.com"
-export ISO_URL=http://tinycorelinux.net/16.x/x86/release/Core-current.iso
-```
-
-Check the system and the virtual media:
-
-```shell
-curl -s https://$HOST/redfish/v1/Systems | jq -r
-curl -s https://$HOST/redfish/v1/Managers/1/VirtualMedia/Cd | jq '[{iso_connected: .Inserted}]'
-```
-
-Insert the ISO and power off:
-
-```shell title="fakefish - insert ISO and power off"
-curl -d '{"Image":"'"$ISO_URL"'", "Inserted": true}' \
-    -H "Content-Type: application/json" \
-    -X POST \
-    https://$HOST/redfish/v1/Managers/1/VirtualMedia/Cd/Actions/VirtualMedia.InsertMedia
-
-curl -s -d '{"ResetType":"Off"}' \
-    -H "Content-Type: application/json" -X POST \
-    https://$HOST/redfish/v1/Systems/1/Actions/ComputerSystem.Reset
-```

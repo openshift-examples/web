@@ -2,3 +2,5 @@ apiVersion: v1alpha1
 kind: AgentConfig
 metadata:
   name: rbohne-vcp1
+# IP address of control-plane-0, runs the assisted service during the installation
+rendezvousIP: 10.32.98.13
