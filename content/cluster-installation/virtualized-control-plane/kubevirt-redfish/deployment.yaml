@@ -2,7 +2,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: kubevirt-redfish
-  namespace: kubevirt-redfish
   labels:
     app.kubernetes.io/name: kubevirt-redfish
     app.kubernetes.io/component: server
