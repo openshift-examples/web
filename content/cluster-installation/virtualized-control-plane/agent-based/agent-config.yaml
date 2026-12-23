@@ -1,6 +1,8 @@
-apiVersion: v1alpha1
+apiVersion: v1beta1
 kind: AgentConfig
 metadata:
   name: rbohne-vcp1
-# IP address of control-plane-0, runs the assisted service during the installation
+# IP address of control-plane-0, runs the assisted service during the installation.
+# Do not add "hosts" here: the installer then ignores the hosts of install-config.yaml,
+# including the BMC data that creates the BareMetalHosts.
 rendezvousIP: 10.32.98.13

@@ -32,6 +32,7 @@ Tested with:
 |OpenShift (hosting cluster)|v5.0.3|
 |OpenShift Virt|v5.0.3|
 |OpenShift (cluster installed with bare metal IPI)|v5.0.5|
+|OpenShift (cluster installed with the agent-based installer)|v5.0.5|
 
 ## Lab environment
 
@@ -79,7 +80,7 @@ Adjust the values file before you install the chart:
 * `config.chassis[].vm_selector`: only VMs with the label `redfish-enabled: "true"` get a virtual BMC
 * `config.authentication.users[].password.hash`: bcrypt hash of the Redfish password (required),
   for example created with `htpasswd -nbBC 12 "" '<password>' | tr -d ':\n'`
-* `config.datavolume.storage_class`: storage class for the virtual media (ISO) DataVolumes (required)
+* `config.datavolume.storage_class`: storage class for the PVCs of the virtual media (ISO), shared storage (required)
 
 === "Download: kubevirt-redfish-values.yaml"
 
@@ -310,73 +311,161 @@ with one of these methods:
 
 |Method|Who boots the hosts|Status|
 |---|---|---|
-|[Agent-based installer](#agent-based-installer)|You, via Redfish virtual media by hand|Tested|
+|[Agent-based installer](#agent-based-installer)|You, via Redfish virtual media by hand|Tested (v5.0.5)|
 |[Bare metal IPI](#bare-metal-ipi)|The installer (Ironic on the bootstrap VM)|Tested (v5.0.5)|
 |[Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp)|The hub cluster (Ironic on the hub, RHACM)|Draft, not tested|
 
 Each method has its own directory with the configuration files:
 
-* `agent-based/`: `install-config.yaml` and `agent-config.yaml`
-* `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs
+* `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs, used by bare metal IPI
+  **and** the agent-based installer
+* `agent-based/`: `agent-config.yaml` with the rendezvous IP
 * `ztp/`: `ClusterInstance` and BMC secrets, hub preparation (`hub/`) and plain central
   infrastructure management resources (`cim/`)
 
 ## Agent-based installer
 
-You create an agent ISO, insert it into the VMs via Redfish and power them on by hand.
+You create an agent ISO, insert it into the VMs via Redfish and power them on yourself. The
+rendezvous host (`control-plane-0`) runs the assisted service and bootstraps the cluster, so you
+need no bootstrap VM and no libvirt on the installer host. This follows
+[Deploying a virtualized control plane with the Agent-based installer](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualized_control_planes/index#vcp-installing-cluster).
+
+All commands run on the provisioning VM as `kni`, except the Redfish `curl` calls and the `oc`
+commands against the hosting cluster. Those need `REDFISH_HOST` and `PASSWORD` from
+[Check the Redfish API](#check-the-redfish-api) and run wherever you have access to the hosting cluster.
+
+### Prepare the configuration
+
+The agent-based installer uses the **same** `install-config.yaml` as [bare metal IPI](#bare-metal-ipi):
+`baremetal-ipi/install-config.yaml`, including the BMC addresses. There is deliberately only one
+file, so the two methods install exactly the same cluster and the configurations cannot drift apart.
+The installer does not use the BMC data to boot the hosts, but it creates the BareMetalHosts of the
+new cluster with it. The settings from the bare metal IPI section apply here as well: interface name `enp1s0`, exactly one
+key in `sshKey`, no `fips: true`, placeholders for the Redfish password and the pull secret.
+
+The Redfish system ID in `hosts[].bmc.address` is `<namespace>.<vm>`. Adjust it if your VMs run in
+another namespace than `rbohne-vcp1`.
+
+`agent-config.yaml` only sets the rendezvous IP:
+
+=== "Download: agent-config.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}agent-based/agent-config.yaml
+    ```
+
+=== "agent-config.yaml"
+
+    ```yaml
+    --8<-- "content/cluster-installation/virtualized-control-plane/agent-based/agent-config.yaml"
+    ```
+
+!!! warning "Keep all host settings in `install-config.yaml`"
+
+    As soon as `agent-config.yaml` contains `hosts`, the installer ignores the hosts of
+    `install-config.yaml` (warning `hosts from install-config.yaml are ignored`). The BMC data is
+    lost, and the new cluster gets no BareMetalHosts with BMC credentials. Keep name, role,
+    MAC address, root device hints, `networkConfig` and `bmc` in `install-config.yaml`
+    `platform.baremetal.hosts`.
+
+Without access to the public NTP pool (disconnected lab), add your NTP servers to `agent-config.yaml`,
+otherwise the host validation `NTP synchronized` fails:
+
+```yaml
+additionalNTPSources:
+  - <ntp server>
+```
 
 ### Create the agent ISO
 
-Adjust `agent-based/install-config.yaml` and `agent-based/agent-config.yaml`.
+Use the regular `openshift-install` binary, extracted from the release image as shown in
+[Run the installation](#run-the-installation) of the bare metal IPI section. The installer consumes
+(deletes) the config files, so work on a copy:
 
-Download the installer:
-
-```shell
-curl -L -O https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable-5.0/openshift-install-rhel9-amd64.tar.gz
-tar xzvf openshift-install-rhel9-amd64.tar.gz openshift-install-fips
+```shell title="Create the agent ISO"
+mkdir install-abi
+cp install-config.yaml agent-config.yaml install-abi/
+./openshift-install agent create image --dir install-abi
 ```
 
-The installer consumes (deletes) the config files, so work on a copy:
+The warnings `compute[0].platform is ignored`, `controlPlane.platform is ignored` and
+`platform.baremetal.provisioningBridge: is ignored` are expected. The installer also writes
+`install-abi/auth/` with the kubeconfig and the `kubeadmin` password of the new cluster. If you change
+the configuration, recreate the whole directory.
 
-```shell
-mkdir install
-cp agent-based/install-config.yaml agent-based/agent-config.yaml install/
-./openshift-install-fips agent create image --dir install
+### Serve the ISO
+
+KubeVirt Redfish downloads the ISO from a URL. In the lab, httpd on the provisioning VM serves it
+(the cloud-init of the chart already opens the `http` service in firewalld):
+
+```shell title="Serve the ISO with httpd"
+sudo dnf -y install httpd
+sudo install -m 0644 install-abi/agent.x86_64.iso /var/www/html/
+sudo restorecon -R /var/www/html
+sudo systemctl enable --now httpd
 ```
 
-Copy `install/agent.x86_64.iso` to a web server that the hosting cluster can reach.
+!!! warning "The ISO contains secrets"
+
+    The agent ISO contains the pull secret and the Redfish credentials of all hosts in clear text.
+    Remove it from the web server after the installation, see
+    [Eject the ISO and restart the VMs](#eject-the-iso-and-restart-the-vms).
 
 ### Boot the VMs from the ISO
 
-All loops run against every VM in the namespace `rbohne-vcp1`.
+All loops run against every VM in the namespace `rbohne-vcp1`. The VMs must be powered off.
 
-Insert the ISO as virtual media:
+Insert the ISO as virtual media. KubeVirt Redfish 5.0 lists the virtual media device as `Cd`
+(`cdrom0` still answers, but `Cd` is the documented ID):
 
 ```shell title="Insert the ISO into all VMs"
-export ISO_URL=https://sf2.coe.muc.redhat.com/agent.x86_64.iso
+export ISO_URL=http://<provisioning-vm-ip>/agent.x86_64.iso
 
-for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{"Image": "'"$ISO_URL"'"}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/cdrom0/Actions/VirtualMedia.InsertMedia
+    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.InsertMedia
 
 done;
 ```
 
-Check the virtual media:
+KubeVirt Redfish downloads the ISO into one PVC per VM (`<vm>-bootiso-*`, storage class
+`config.datavolume.storage_class`) with a helper pod. It creates no DataVolume objects. Wait until
+the helper pods are done and every VM shows `Inserted: true` before you power on the VMs:
 
-```shell
-curl -sk -u admin:$PASSWORD \
-  https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.control-plane-0/VirtualMedia/cdrom0 | jq '{Inserted, Image}'
+```shell title="Check the virtual media"
+oc get pvc,pod -n rbohne-vcp1 | grep bootiso
+
+for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+  echo $vm;
+  curl -sk -u admin:$PASSWORD \
+    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd | jq -c '{Inserted, Image}'
+done;
 ```
 
-Power on the VMs:
+Boot from the CD once. KubeVirt Redfish sets the boot order in the VM spec (CD-ROM first) and
+restores it right after the VM has started:
+
+```shell title="Boot override: CD once"
+for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+  echo $vm;
+
+  curl -k -X PATCH -u admin:$PASSWORD \
+    -H "Content-Type: application/json" \
+    -d '{"Boot": {"BootSourceOverrideTarget": "Cd", "BootSourceOverrideEnabled": "Once"}}' \
+    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}
+
+done;
+```
+
+Power on the VMs, the rendezvous host `control-plane-0` first. The order of the others does not
+matter, they only need to reach the rendezvous host on port 8090:
 
 ```shell title="Power on all VMs"
-for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
@@ -387,19 +476,120 @@ for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --
 done;
 ```
 
+There is no ISO boot loop, although the CD-ROM stays attached during the installation. KubeVirt
+Redfish sets `rebootPolicy: Terminate` on the VMs: when the guest reboots after it has written RHEL
+CoreOS to disk, the VMI ends and the VM controller creates a new one with the restored boot order
+(disk first).
+
 ### Monitor the installation
 
+Run the installer in `tmux`:
+
 ```shell
-./openshift-install-fips agent wait-for bootstrap-complete --dir install
-./openshift-install-fips agent wait-for install-complete --dir install
+./openshift-install agent wait-for bootstrap-complete --dir install-abi --log-level debug
+./openshift-install agent wait-for install-complete --dir install-abi
+```
+
+Watch the VMs on the hosting cluster and the services on the rendezvous host:
+
+```shell title="Watch the installation"
+# Hosting cluster
+oc get vm,vmi -n rbohne-vcp1 -w
+# Rendezvous host
+ssh core@10.32.98.13 journalctl -f -u assisted-service -u agent
+# New cluster, as soon as the API is up
+export KUBECONFIG=~/install-abi/auth/kubeconfig
+oc get bmh -n openshift-machine-api -w
+```
+
+In the test, the installation took 43 minutes from power on: cluster ready for installation after
+5 minutes, bootstrap complete after 27 minutes, install complete after 43 minutes. The ISO download
+and the boot override took another 6 minutes before that.
+
+???+ note "Notes from the test installation"
+
+    * Right after the boot, the host validations `NTP synchronized` and the connectivity to the majority
+      of the hosts failed for about two minutes. They cleared on their own.
+    * The BareMetalHosts of the control plane stayed in `registering` for about 16 minutes after
+      `install-complete`. The Bare Metal Operator could not reach its webhook during the bootstrap and
+      went into back-off. They changed to `externally provisioned` without any intervention.
+    * The node disks are on ODF (`odf-replica-two-block`). The assisted installer warns about the disk
+      speed (`fdatasync duration`). The virtualized control planes documentation recommends not to use
+      ODF for the disks of control plane VMs. That is fine for this lab, but not for production.
+    * The ISO PVCs need a storage class with shared storage (not LVM), see the requirements in the
+      virtualized control planes documentation.
+
+### Expected result
+
+After `install-complete`, the cluster looks like a bare metal IPI cluster: `infrastructure.status.platform: BareMetal`,
+five nodes with the names and IPs from `install-config.yaml`, all cluster operators available, and
+the metal3 pods with the `Provisioning` resource (`provisioningNetwork: Disabled`).
+
+The installer creates five BareMetalHosts with the KubeVirt Redfish BMC addresses from
+`install-config.yaml`. They are `externally provisioned` (the installer, not Ironic, wrote RHEL CoreOS
+to the disks), but Ironic manages their power state via Redfish:
+
+```shell title="BareMetalHosts of the new cluster (shortened)"
+% oc get bmh -n openshift-machine-api
+NAME              STATE                    CONSUMER                     ONLINE   ERROR
+control-plane-0   externally provisioned   <infra-id>-master-0          true
+control-plane-1   externally provisioned   <infra-id>-master-1          true
+control-plane-2   externally provisioned   <infra-id>-master-2          true
+worker-0          externally provisioned   <infra-id>-worker-0-fc99f    true
+worker-1          externally provisioned   <infra-id>-worker-0-qgqlr    true
+```
+
+The three control plane nodes have Machines, the workers belong to the MachineSet `<infra-id>-worker-0`
+(2/2). Every node has a Machine and every Machine a BareMetalHost:
+
+```shell
+oc get nodes
+oc get machines,machinesets -n openshift-machine-api
+```
+
+See the [comparison with bare metal IPI](#comparison-bare-metal-ipi-vs-agent-based) for the differences.
+
+### Eject the ISO and restart the VMs
+
+You do not need to eject the ISO yourself. Ironic in the new cluster ejects the virtual media via
+KubeVirt Redfish when it registers the BareMetalHosts (platform `baremetal` with BMC data). The eject
+removes the CD-ROM from the VM spec and deletes the ISO PVC. The running VMI keeps the CD-ROM, so the
+PVC stays `Terminating` and the VM shows the condition `RestartRequired=True`:
+
+```shell title="Check ISO PVCs and RestartRequired"
+oc get pvc -n rbohne-vcp1 | grep bootiso
+oc get vm -n rbohne-vcp1 -l redfish-enabled=true \
+  -o custom-columns='NAME:.metadata.name,RESTART_REQUIRED:.status.conditions[?(@.type=="RestartRequired")].status'
+```
+
+Restart the affected VMs one at a time, the workers first. Wait until the node is `Ready` and etcd and
+kube-apiserver are healthy before you restart the next VM:
+
+```shell title="Rolling restart of one VM"
+# Hosting cluster
+virtctl restart -n rbohne-vcp1 worker-0
+# New cluster
+oc wait --for=condition=Ready node/worker-0 --timeout=15m
+oc get co etcd kube-apiserver
+```
+
+In the test, worker-1 had already rebooted after the eject and needed no restart. A manual `EjectMedia`
+after Ironic has ejected the media returns HTTP 200 and only logs a warning in KubeVirt Redfish.
+
+Then stop serving the ISO on the provisioning VM:
+
+```shell
+sudo systemctl disable --now httpd
+sudo rm /var/www/html/agent.x86_64.iso
 ```
 
 ### Power off and eject the ISO
 
-Power off the VMs first, then eject the ISO.
+To reset the lab (for example before another installation method), power off the VMs first, then
+eject the ISO. The next installation also needs empty disks, see [Prepare the VMs](#prepare-the-vms).
 
 ```shell title="Power off all VMs"
-for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
@@ -419,16 +609,18 @@ curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vc
 ```
 
 ```shell title="Eject the ISO from all VMs"
-for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/cdrom0/Actions/VirtualMedia.EjectMedia
+    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
 
 done;
 ```
+
+`openshift-install destroy cluster` is not used with the agent-based installer.
 
 ## Bare metal IPI
 
@@ -459,9 +651,17 @@ Important settings in `baremetal-ipi/install-config.yaml`:
     The installer copies `sshKey` into the Ironic kernel parameters, and the line break ends the
     value. Tested with OpenShift 5.0.5.
 
-???+ note "install-config.yaml (pull secret removed)"
+The same file is used by the [agent-based installer](#agent-based-installer).
 
-    ```yaml
+=== "Download: install-config.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}baremetal-ipi/install-config.yaml
+    ```
+
+=== "install-config.yaml"
+
+    ```yaml title="install-config.yaml (placeholders for secrets)"
     --8<-- "content/cluster-installation/virtualized-control-plane/baremetal-ipi/install-config.yaml"
     ```
 
@@ -583,7 +783,11 @@ sudo virsh list --all
 sudo virsh destroy <infra-id>-bootstrap
 sudo virsh undefine <infra-id>-bootstrap --nvram
 sudo rm -rf /var/lib/libvirt/openshift-images/<infra-id>-bootstrap
+sudo virsh pool-undefine <infra-id>-bootstrap
 ```
+
+Even after a successful installation, `destroy cluster` leaves the inactive storage pool
+`<infra-id>-bootstrap` defined, remove it with `virsh pool-undefine`.
 
 Power off the node VMs and eject the virtual media before you start again.
 
@@ -667,6 +871,44 @@ Other kernel arguments that help with initramfs network problems:
 |DHCP on the wrong NIC|`ip=enp1s0:dhcp`|
 |Static IP|`ip=10.32.98.13::10.32.111.254:255.255.255.0:control-plane-0:enp1s0:none nameserver=10.32.96.1`|
 
+## Comparison: bare metal IPI vs agent-based
+
+The same cluster `rbohne-vcp1` was installed with both methods on the same VMs with the same
+`install-config.yaml` (OpenShift 5.0.5). Afterwards the clusters were compared object by object.
+
+Same in both installations:
+
+* Versions (OpenShift 5.0.5, Kubernetes v1.36.7, RHEL CoreOS 10.2, CRI-O 1.36.9), all cluster
+  operators available, machine config pools master 3/3 and worker 2/2
+* Node names, IPs, MAC addresses, VIPs, `infrastructure.status.platform: BareMetal`, load balancer and
+  DNS records managed by the cluster
+* Network: OVN-Kubernetes with MTU 1350 (NIC 1450), static IP from `networkConfig` in
+  `enp1s0.nmconnection`, `enp1s0` attached to `br-ex`
+* metal3 pods and `Provisioning` resource (`provisioningNetwork: Disabled`), five BareMetalHosts with
+  the KubeVirt Redfish BMC addresses, three master Machines and a worker MachineSet (2/2). Every
+  node has a Machine and every Machine a BareMetalHost.
+* No ControlPlaneMachineSet, only the default MachineHealthCheck
+
+Differences:
+
+|Area|Bare metal IPI|Agent-based|
+|---|---|---|
+|Duration|59 min, bootstrap about 30 min|43 min from power on (plus 6 min ISO download), bootstrap about 20 min|
+|Bootstrap|Bootstrap VM with libvirt on the installer host|No bootstrap VM, the rendezvous host `control-plane-0` bootstraps and joins the cluster last|
+|Who boots the hosts|Ironic on the bootstrap VM via Redfish|You via Redfish (insert ISO, boot override, power on)|
+|BareMetalHost state|`provisioned` (Ironic wrote RHEL CoreOS)|`externally provisioned`, the control plane hosts stayed `registering` for about 16 minutes after the installation|
+|BareMetalHost `rootDeviceHints`|`deviceName: /dev/vda`|none|
+|PreprovisioningImages, HardwareData|one per host|none (no inspection)|
+|Hosts in `kube-system/cluster-config-v1`|BMC, `networkConfig`, `rootDeviceHints`|BMC only|
+|Installer metadata|ConfigMap `openshift-config/openshift-install`, invoker `user`|ConfigMap `openshift-install-manifests`, invoker `agent-installer`|
+|Additional MachineConfigs|none|`50-masters/workers-chrony-configuration`, `50-masters/workers-iscsi-nic-reapply`, `99-assisted-installer-master-ssh`|
+|Kernel arguments, NetworkManager|`ip=dhcp` (the static keyfile wins), additional inactive "Wired Connection" profile|no `ip=` argument, no additional profile|
+|VMI re-creations|several after the bootstrap (machine config rollout, Ironic power actions)|one per node during the installation (reboot after writing the disk), none afterwards|
+|Virtual media after the installation|ejected by Ironic during provisioning|ejected by Ironic when it registers the BareMetalHosts, the running VMs keep the CD-ROM until a restart|
+
+Both methods give you the same day-2 view: you scale the workers with a new BareMetalHost and the
+MachineSet, and Ironic controls the power state of all VMs via KubeVirt Redfish.
+
 ## Zero Touch Provisioning (ZTP)
 
 !!! warning "Draft, not tested"
@@ -682,7 +924,7 @@ Assisted Installer (central infrastructure management): `ClusterDeployment`, `Ag
 
 The Bare Metal Operator (Ironic) on the hub uses the same KubeVirt Redfish endpoints as the
 [bare metal IPI](#bare-metal-ipi) installation: it inserts the discovery ISO of the image service
-as virtual media and powers on the VMs. KubeVirt Redfish imports the ISO into a DataVolume and
+as virtual media and powers on the VMs. KubeVirt Redfish downloads the ISO into a PVC and
 attaches it as CD-ROM. The discovery agents register with the assisted service on the hub, and the
 installation starts as soon as all five hosts are ready.
 
@@ -753,6 +995,14 @@ oc patch provisioning provisioning-configuration --type merge \
     Without a `Provisioning` resource (`oc get provisioning` returns nothing, for example on a hub
     installed with platform `none`), create it with `hub/provisioning.yaml`.
 
+    === "Download: hub files"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/hub/rhacm.yaml
+        curl -L -O {{ page.canonical_url }}ztp/hub/agentserviceconfig.yaml
+        curl -L -O {{ page.canonical_url }}ztp/hub/provisioning.yaml
+        ```
+
     === "hub/rhacm.yaml"
 
         ```yaml title="hub/rhacm.yaml"
@@ -771,14 +1021,14 @@ oc patch provisioning provisioning-configuration --type merge \
         --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/provisioning.yaml"
         ```
 
-    Apply `hub/rhacm.yaml` twice: the `MultiClusterHub` fails until the operator has
+    Apply `rhacm.yaml` twice: the `MultiClusterHub` fails until the operator has
     created its CRD.
 
     ```shell title="Install RHACM and enable central infrastructure management"
-    oc apply -f hub/rhacm.yaml
-    oc apply -f hub/rhacm.yaml
-    oc apply -f hub/agentserviceconfig.yaml
-    oc apply -f hub/provisioning.yaml
+    oc apply -f rhacm.yaml
+    oc apply -f rhacm.yaml
+    oc apply -f agentserviceconfig.yaml
+    oc apply -f provisioning.yaml
     ```
 
 #### Permissions in the cluster namespace
@@ -830,10 +1080,10 @@ Wait until the VMs and DataVolumes are gone before you install the chart again. 
 stays installed. Check that all VMs are powered off and have no ISO inserted:
 
 ```shell title="Check power state and virtual media"
-for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
   curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm} | jq '{PowerState}'
-  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/cdrom0 | jq '{Inserted, Image}'
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd | jq '{Inserted, Image}'
 done;
 ```
 
@@ -849,6 +1099,23 @@ oc create secret generic pull-secret -n rbohne-vcp1 \
   --type=kubernetes.io/dockerconfigjson \
   --from-file=.dockerconfigjson=pull-secret.txt
 ```
+
+??? note "Alternative: pull-secret.yaml"
+
+    For example for GitOps with a secret management tool. Insert the pull secret, do not store the
+    file with the pull secret in Git.
+
+    === "Download: pull-secret.yaml"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/pull-secret.yaml
+        ```
+
+    === "pull-secret.yaml"
+
+        ```yaml title="pull-secret.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/pull-secret.yaml"
+        ```
 
 Create one BMC secret per node with the KubeVirt Redfish credentials:
 
@@ -910,9 +1177,17 @@ oc apply -f clusterinstance.yaml
     `ClusterInstance` in the target namespace, see
     [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/edge_computing/ztp-preparing-the-hub-cluster).
 
-    ```yaml title="hub/argocd-application.yaml"
-    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/argocd-application.yaml"
-    ```
+    === "Download: hub/argocd-application.yaml"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/hub/argocd-application.yaml
+        ```
+
+    === "hub/argocd-application.yaml"
+
+        ```yaml title="hub/argocd-application.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/argocd-application.yaml"
+        ```
 
 ### Monitor the ZTP installation
 
@@ -929,7 +1204,7 @@ The image service builds the discovery ISO, Ironic inserts it via Redfish and po
 
 ```shell title="Watch hosts, ISO and agents on the hub"
 oc get preprovisioningimage,bmh -n rbohne-vcp1
-oc get vm,vmi,dv -n rbohne-vcp1 -w
+oc get vm,vmi,pvc -n rbohne-vcp1 -w
 oc get agent -n rbohne-vcp1 \
   -o custom-columns='NAME:.metadata.name,HOST:.spec.hostname,ROLE:.spec.role,APPROVED:.spec.approved,STATE:.status.debugInfo.state'
 ```
@@ -938,7 +1213,7 @@ Check the virtual media of a VM via Redfish:
 
 ```shell
 curl -sk -u admin:$PASSWORD \
-  https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.control-plane-0/VirtualMedia/cdrom0 | jq '{Inserted, Image}'
+  https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.control-plane-0/VirtualMedia/Cd | jq '{Inserted, Image}'
 ```
 
 With `holdInstallation: true`, start the installation as soon as all five agents are approved and
@@ -985,6 +1260,14 @@ Power off the VMs and eject the virtual media before you use another installatio
     These are the resources the default templates render, written by hand. Use them with MCE
     without RHACM, or to understand what the SiteConfig operator creates. Create the secrets first.
 
+    === "Download: cim files"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/cim/cluster.yaml
+        curl -L -O {{ page.canonical_url }}ztp/cim/nmstateconfigs.yaml
+        curl -L -O {{ page.canonical_url }}ztp/cim/baremetalhosts.yaml
+        ```
+
     === "cim/cluster.yaml"
 
         ```yaml title="cim/cluster.yaml"
@@ -1004,29 +1287,50 @@ Power off the VMs and eject the virtual media before you use another installatio
         ```
 
     ```shell title="Apply the CIM resources"
-    oc apply -f cim/cluster.yaml
-    oc apply -f cim/nmstateconfigs.yaml
-    oc apply -f cim/baremetalhosts.yaml
+    oc apply -f cluster.yaml
+    oc apply -f nmstateconfigs.yaml
+    oc apply -f baremetalhosts.yaml
     ```
 
     Apply the `NMStateConfig`s before the BareMetalHosts. The image service creates a new discovery
     ISO whenever a matching `NMStateConfig` changes, already booted hosts must boot again.
+
+### Open questions
+
+To be answered by the test:
+
+* Does the CDI-based ISO download of KubeVirt Redfish trust the certificate of the image service
+  route on the hub (default ingress certificate)?
+* Does the default BareMetalHost template `ai-node-templates-v1` set `disableCertificateVerification: true`?
+  If not, a custom node template is needed.
+* Hub: isar (shared hub, a cluster-admin grants `ClusterInstance` and `NMStateConfig` in the namespace,
+  import into the RHACM of isar or `suppressedManifests`) or a dedicated hub cluster in VMs?
+* Minimal discovery ISO (default, the VMs download the rootfs from the image service route) or full ISO?
+* Does `identifier: mac-address` in the NMState configuration work with the static network
+  configuration of the assisted installer (worked with bare metal IPI)?
+* Is `holdInstallation: false` accepted as a change of an existing `ClusterInstance`, or must the
+  `AgentClusterInstall` be patched?
 
 ## ToDo
 
 Open tasks of this lab:
 
 * [x] Bare metal IPI installation tested with OpenShift v5.0.5
+* [x] Agent-based installation tested with OpenShift v5.0.5
+* [x] [Comparison](#comparison-bare-metal-ipi-vs-agent-based) of the bare metal IPI and the agent-based
+      installation (BareMetalHosts, Machines, MachineSets, nodes)
 * [ ] File the issue: `virtproxyd` is missing in the provisioner node preparation,
       see [issue draft](issue-drafts/virtproxyd.md) and [Requirements for the installer host](#requirements-for-the-installer-host)
 * [ ] File the issue: multiple SSH keys in `sshKey` break Ironic on the bootstrap VM,
       see [issue draft](issue-drafts/sshkey.md)
+* [ ] File the issue: the boot steps of the agent-based installation (VCP documentation 4.1 step 5)
+      are missing, see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
 * [ ] Follow up [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238)
       (provisioner node requirement missing in the virtualized control planes documentation)
 * [ ] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
       so that the Helm charts `ocp-v-redfish` and `ocp-v-vcp-lab` are published
 * [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
-* [ ] Install the same cluster with the agent-based installer and compare it with the bare metal IPI
-      installation (BareMetalHosts, Machines, MachineSets, nodes)
 * [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section (draft)
-* [ ] Test the ZTP installation with isar as hub and remove the draft warning
+* [ ] Decide the ZTP hub: isar (shared hub) or a dedicated hub cluster
+* [ ] Get the ZTP permissions in the namespace (`hub/ztp-namespace-rbac.yaml`) from a cluster-admin of the hub
+* [ ] Test the ZTP installation, answer the [open questions](#open-questions) and remove the draft warning
