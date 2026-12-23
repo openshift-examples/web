@@ -31,7 +31,7 @@ platform:
   # Also used by the agent-based installer: it does not use the BMC data to boot
   # the hosts, but creates the BareMetalHosts with it.
   baremetal:
-    provisioningNetwork: Disabled
+    provisioningNetwork: Disabled # (1)!
     apiVIPs:
       - 10.32.98.7
     ingressVIPs:
@@ -39,18 +39,17 @@ platform:
     hosts:
       - name: control-plane-0
         role: master
-        bootMACAddress: 0E:C0:EF:20:62:0D
+        bootMACAddress: 0E:C0:EF:20:62:0D # (2)!
         bootMode: UEFI
         rootDeviceHints:
           deviceName: /dev/vda
         bmc:
-          address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0
+          address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0 # (3)!
           username: admin
           password: <redfish password>
-          disableCertificateVerification: true
-        networkConfig:
+          disableCertificateVerification: true # (4)!
+        networkConfig: # (5)!
           interfaces:
-            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
             - name: enp1s0
               type: ethernet
               state: up
@@ -234,6 +233,4 @@ platform:
                 table-id: 254
 
 pullSecret: '<your pull secret>'
-# Exactly ONE public key on one line. Multiple keys (or a block scalar with
-# newlines) break the Ironic kernel_append_params on the bootstrap VM.
-sshKey: '<your ssh public key>'
+sshKey: '<your ssh public key>' # (6)!
