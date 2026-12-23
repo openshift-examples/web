@@ -29,8 +29,9 @@ Tested with:
 
 |Component|Version|
 |---|---|
-|OpenShift|v5.0.3|
+|OpenShift (hosting cluster)|v5.0.3|
 |OpenShift Virt|v5.0.3|
+|OpenShift (cluster installed with bare metal IPI)|v5.0.5|
 
 ## Lab environment
 
@@ -310,7 +311,7 @@ with one of these methods:
 |Method|Who boots the hosts|Status|
 |---|---|---|
 |[Agent-based installer](#agent-based-installer)|You, via Redfish virtual media by hand|Tested|
-|[Bare metal IPI](#bare-metal-ipi)|The installer (Ironic on the bootstrap VM)|Draft|
+|[Bare metal IPI](#bare-metal-ipi)|The installer (Ironic on the bootstrap VM)|Tested (v5.0.5)|
 |[Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp)|A hub cluster with RHACM / MCE|tbd|
 
 Each method has its own directory with the configuration files:
@@ -445,6 +446,17 @@ Important settings in `baremetal-ipi/install-config.yaml`:
 * `hosts[].networkConfig`: NMState configuration with the static IP. The interface name
   must match the name RHEL CoreOS gives the NIC (`enp1s0` in KubeVirt VMs, **not** `eth0`),
   see [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs) below.
+* `sshKey`: exactly **one** public key on one line, see the warning below.
+* No `fips: true`: the regular (non-FIPS) `openshift-install` binary works.
+
+!!! warning "Only one SSH key in `sshKey`"
+
+    With more than one key in `sshKey` (for example a YAML block scalar with two lines), the
+    installation hangs: the BareMetalHosts stay in `uninitialized` and the `ironic` container on
+    the bootstrap VM crash-loops with
+    `ConfigFileValueError: ... kernel_append_params ... sshkey="ssh-ed25519 ... -- Unexpected end-of-input`.
+    The installer copies `sshKey` into the Ironic kernel parameters, and the line break ends the
+    value. Tested with OpenShift 5.0.5.
 
 ???+ note "install-config.yaml (pull secret removed)"
 
@@ -464,30 +476,67 @@ Prepare it as described in
     documentation does not mention the provisioner node requirement for bare metal IPI,
     see [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238).
 
+!!! warning "Missing in the bare metal documentation: `virtproxyd`"
+
+    Step 9 of [Preparing the provisioner node](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-preparing_the_provisioner_node_for_openshift_install_install_a_bare_metal_ipi_cluster)
+    starts the sockets of the modular libvirt daemons `qemu interface network nodedev nwfilter secret storage`,
+    but not `virtproxyd`. Only `virtproxyd` provides the legacy socket `/var/run/libvirt/libvirt-sock`,
+    and `openshift-install` connects to `qemu:///system` through exactly this socket. Without it,
+    `openshift-install create cluster` fails immediately with a libvirt connection error.
+
+    RHEL 10 enables `virtproxyd.socket` with the systemd preset when the package is installed, but
+    does not start it until the next reboot. Start it:
+
+    ```shell
+    sudo systemctl enable --now virtproxyd.socket virtproxyd-ro.socket virtproxyd-admin.socket
+    ls -l /var/run/libvirt/libvirt-sock
+    ```
+
 In short, the provisioner node needs:
 
-* RHEL 10 with `libvirt`, `qemu-kvm` and `virt-install` installed and the modular libvirt daemon sockets running
+* RHEL 10 with `libvirt`, `qemu-kvm` and `virt-install` installed and the modular libvirt daemon sockets
+  running, **including** `virtproxyd.socket`
 * A Linux bridge named `baremetal` connected to the machine network
   (or set `platform.baremetal.externalBridge` to the name of your bridge)
 * Network access to the Redfish route and to the machine network
 * Without DHCP on the machine network: configure a static IP for the bootstrap VM with
   `platform.baremetal.bootstrapExternalStaticIP`, `bootstrapExternalStaticGateway` and
   `bootstrapExternalStaticDNS`
+* Enough resources for the bootstrap VM: in OpenShift 5.0 it boots a live ISO with 6 GiB RAM and
+  4 vCPUs and uses about 11 GiB in `/var/lib/libvirt/openshift-images`. The provisioning VM with
+  16 GiB RAM, 8 vCPUs and a 150 GiB disk was enough.
 
-The VM `provisioning` from the [lab environment](#create-the-virtual-machines) is prepared this way
+The VM `provisioning` from the [lab environment](#create-the-virtual-machines) provides all of this
 via cloud-init: RHEL 10, user `kni` with sudo, libvirt with the storage pool `default`, firewalld
-with the `http` service and the bridge `baremetal` created with `nmstatectl apply`.
-Log in as `kni`, then copy the pull secret to `/home/kni/pull-secret.txt` and the
-`openshift-install` binary to the VM.
+with the `http` service, the bridge `baremetal` created with `nmstatectl apply`, `oc` and `tmux`.
+Check that `/var/run/libvirt/libvirt-sock` exists, otherwise start `virtproxyd.socket` as shown above.
 
 ### Run the installation
 
-The VMs must be powered off (`runStrategy: Halted`) and must not have an ISO inserted.
+Log in as `kni` and save the pull secret from
+[console.redhat.com](https://console.redhat.com/openshift/install/metal/installer-provisioned)
+as `~/pull-secret.txt`.
 
-```shell
+Extract `openshift-install` from the release image. Get the release image of the latest
+version from [release.txt](https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable-5.0/release.txt)
+(`Pull From:` line). The regular (non-FIPS) installer works, `install-config.yaml` does not set `fips: true`.
+
+```shell title="Extract the installer (OpenShift 5.0.5)"
+export RELEASE_IMAGE=quay.io/openshift-release-dev/ocp-release@sha256:1951a213bc7f724b2c85f53fdeae6a72e66ff9f2253fc097bae145b37b83d296
+oc adm release extract --registry-config ~/pull-secret.txt \
+  --command=openshift-install --to . ${RELEASE_IMAGE}
+./openshift-install version
+```
+
+The VMs must be powered off (`runStrategy: Halted`) and must not have an ISO inserted.
+Copy `baremetal-ipi/install-config.yaml`, insert the Redfish password, the pull secret and
+**one** SSH public key. The installation takes about one hour, so run it in `tmux`:
+
+```shell title="Start the installation in tmux"
+tmux new -s ipi
 mkdir install-ipi
-cp baremetal-ipi/install-config.yaml install-ipi/
-./openshift-install-fips create cluster --dir install-ipi --log-level debug
+cp install-config.yaml install-ipi/
+./openshift-install create cluster --dir install-ipi --log-level debug
 ```
 
 While the installer runs, watch the bootstrap VM and Ironic on the installer host:
@@ -497,11 +546,45 @@ sudo virsh list
 ssh core@<bootstrap-ip> journalctl -b -f -u bootkube.service -u ironic.service
 ```
 
-Watch the VMs on the hosting cluster:
+Watch the VMs and the BareMetalHosts:
 
-```shell
+```shell title="Watch VMs and BareMetalHosts"
+# Hosting cluster
 oc get vm,vmi -n rbohne-vcp1 -w
+# New cluster, as soon as the API is up
+export KUBECONFIG=~/install-ipi/auth/kubeconfig
+oc get bmh -n openshift-machine-api -w
 ```
+
+In the test, the installation took 59 minutes: API up after 7 minutes, control plane
+provisioned after 17 minutes, bootstrap complete after 37 minutes, then the workers.
+
+???+ note "Notes from the test installation"
+
+    * `api-int` needs no DNS record on the external DNS server, only `api` (API VIP) and `*.apps`
+      (ingress VIP).
+    * Right after the start, a BareMetalHost can show a transient `registration error` because the
+      network config secret is not found yet. It is harmless and disappears on its own.
+    * The DataVolumes of the node VMs stay in `PendingPopulation` (`WaitForFirstConsumer`) until
+      Ironic powers on the VMs via Redfish. This is expected.
+    * After the installation the node VMs run with `runStrategy: Always`. A later `helm upgrade`
+      of the chart `ocp-v-vcp-lab` keeps this `runStrategy`.
+
+### Clean up after a failed installation
+
+`openshift-install destroy cluster` (tested with 5.0.5) did not remove a running bootstrap VM.
+Remove it by hand before the next attempt, the infrastructure ID (`<infra-id>`) is in
+`install-ipi/metadata.json`:
+
+```shell title="Remove the bootstrap VM"
+./openshift-install destroy cluster --dir install-ipi
+sudo virsh list --all
+sudo virsh destroy <infra-id>-bootstrap
+sudo virsh undefine <infra-id>-bootstrap --nvram
+sudo rm -rf /var/lib/libvirt/openshift-images/<infra-id>-bootstrap
+```
+
+Power off the node VMs and eject the virtual media before you start again.
 
 ### Troubleshooting: no IP address in the initramfs
 

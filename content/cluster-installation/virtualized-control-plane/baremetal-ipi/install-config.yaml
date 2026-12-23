@@ -44,11 +44,12 @@ platform:
         bmc:
           address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0
           username: admin
-          password: redhat
+          password: <redfish password>
           disableCertificateVerification: true
         networkConfig:
           interfaces:
-            - name: eth0
+            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+            - name: enp1s0
               type: ethernet
               state: up
               mtu: 1450
@@ -71,7 +72,7 @@ platform:
             config:
               - destination: 0.0.0.0/0
                 next-hop-address: 10.32.111.254
-                next-hop-interface: eth0
+                next-hop-interface: enp1s0
                 table-id: 254
 
       - name: control-plane-1
@@ -83,11 +84,11 @@ platform:
         bmc:
           address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-1
           username: admin
-          password: redhat
+          password: <redfish password>
           disableCertificateVerification: true
         networkConfig:
           interfaces:
-            - name: eth0
+            - name: enp1s0
               type: ethernet
               state: up
               mtu: 1450
@@ -110,7 +111,7 @@ platform:
             config:
               - destination: 0.0.0.0/0
                 next-hop-address: 10.32.111.254
-                next-hop-interface: eth0
+                next-hop-interface: enp1s0
                 table-id: 254
 
       - name: control-plane-2
@@ -122,11 +123,11 @@ platform:
         bmc:
           address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-2
           username: admin
-          password: redhat
+          password: <redfish password>
           disableCertificateVerification: true
         networkConfig:
           interfaces:
-            - name: eth0
+            - name: enp1s0
               type: ethernet
               state: up
               mtu: 1450
@@ -149,7 +150,7 @@ platform:
             config:
               - destination: 0.0.0.0/0
                 next-hop-address: 10.32.111.254
-                next-hop-interface: eth0
+                next-hop-interface: enp1s0
                 table-id: 254
 
       - name: worker-0
@@ -161,11 +162,11 @@ platform:
         bmc:
           address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-0
           username: admin
-          password: redhat
+          password: <redfish password>
           disableCertificateVerification: true
         networkConfig:
           interfaces:
-            - name: eth0
+            - name: enp1s0
               type: ethernet
               state: up
               mtu: 1450
@@ -188,7 +189,7 @@ platform:
             config:
               - destination: 0.0.0.0/0
                 next-hop-address: 10.32.111.254
-                next-hop-interface: eth0
+                next-hop-interface: enp1s0
                 table-id: 254
 
       - name: worker-1
@@ -200,11 +201,11 @@ platform:
         bmc:
           address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-1
           username: admin
-          password: redhat
+          password: <redfish password>
           disableCertificateVerification: true
         networkConfig:
           interfaces:
-            - name: eth0
+            - name: enp1s0
               type: ethernet
               state: up
               mtu: 1450
@@ -227,8 +228,10 @@ platform:
             config:
               - destination: 0.0.0.0/0
                 next-hop-address: 10.32.111.254
-                next-hop-interface: eth0
+                next-hop-interface: enp1s0
                 table-id: 254
 
 pullSecret: '<your pull secret>'
+# Exactly ONE public key on one line. Multiple keys (or a block scalar with
+# newlines) break the Ironic kernel_append_params on the bootstrap VM.
 sshKey: '<your ssh public key>'
