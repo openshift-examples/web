@@ -1,0 +1,75 @@
+# Draft, not tested.
+# Fallback without the SiteConfig operator: the resources that the default
+# templates ai-cluster-templates-v1 / ai-node-templates-v1 render, written by hand
+# (plain central infrastructure management / assisted service).
+apiVersion: hive.openshift.io/v1
+kind: ClusterDeployment
+metadata:
+  name: rbohne-vcp1
+  namespace: rbohne-vcp1
+spec:
+  baseDomain: coe.muc.redhat.com
+  clusterName: rbohne-vcp1
+  clusterInstallRef:
+    group: extensions.hive.openshift.io
+    kind: AgentClusterInstall
+    name: rbohne-vcp1
+    version: v1beta1
+  controlPlaneConfig:
+    servingCertificates: {}
+  platform:
+    agentBareMetal:
+      agentSelector:
+        matchLabels:
+          cluster-name: rbohne-vcp1
+  pullSecretRef:
+    name: pull-secret
+---
+apiVersion: extensions.hive.openshift.io/v1beta1
+kind: AgentClusterInstall
+metadata:
+  name: rbohne-vcp1
+  namespace: rbohne-vcp1
+spec:
+  clusterDeploymentRef:
+    name: rbohne-vcp1
+  imageSetRef:
+    name: img5.0.5-x86-64-appsub
+  platformType: BareMetal
+  networking:
+    networkType: OVNKubernetes
+    clusterNetwork:
+      - cidr: 10.128.0.0/14
+        hostPrefix: 23
+    serviceNetwork:
+      - 172.30.0.0/16
+    machineNetwork:
+      - cidr: 10.32.96.0/20
+  apiVIPs:
+    - 10.32.98.7
+  ingressVIPs:
+    - 10.32.98.8
+  provisionRequirements:
+    controlPlaneAgents: 3
+    workerAgents: 2
+  # Exactly ONE public key on one line
+  sshPublicKey: '<your ssh public key>'
+---
+apiVersion: agent-install.openshift.io/v1beta1
+kind: InfraEnv
+metadata:
+  name: rbohne-vcp1
+  namespace: rbohne-vcp1
+spec:
+  clusterRef:
+    name: rbohne-vcp1
+    namespace: rbohne-vcp1
+  cpuArchitecture: x86_64
+  pullSecretRef:
+    name: pull-secret
+  sshAuthorizedKey: '<your ssh public key>'
+  agentLabels:
+    cluster-name: rbohne-vcp1
+  nmStateConfigLabelSelector:
+    matchLabels:
+      cluster-name: rbohne-vcp1

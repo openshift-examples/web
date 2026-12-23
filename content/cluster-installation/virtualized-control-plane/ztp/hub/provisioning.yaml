@@ -1,0 +1,12 @@
+# Draft, not tested.
+# Only if the hub has no Provisioning CR (oc get provisioning), for example
+# a hub installed with platform "none". On a bare metal hub, patch the existing CR:
+#   oc patch provisioning provisioning-configuration --type merge \
+#     -p '{"spec":{"watchAllNamespaces": true}}'
+apiVersion: metal3.io/v1alpha1
+kind: Provisioning
+metadata:
+  name: provisioning-configuration
+spec:
+  provisioningNetwork: Disabled
+  watchAllNamespaces: true

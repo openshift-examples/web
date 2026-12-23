@@ -1,0 +1,27 @@
+# Draft, not tested.
+# Enables central infrastructure management (assisted service) on the hub.
+# Requires a default storage class. Without spec.osImages, the default list of
+# RHEL CoreOS images of the installed MCE version is used. Check that it contains 5.0.
+apiVersion: agent-install.openshift.io/v1beta1
+kind: AgentServiceConfig
+metadata:
+  name: agent
+spec:
+  databaseStorage:
+    accessModes:
+      - ReadWriteOnce
+    resources:
+      requests:
+        storage: 10Gi
+  filesystemStorage:
+    accessModes:
+      - ReadWriteOnce
+    resources:
+      requests:
+        storage: 100Gi
+  imageStorage:
+    accessModes:
+      - ReadWriteOnce
+    resources:
+      requests:
+        storage: 50Gi

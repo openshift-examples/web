@@ -1,0 +1,40 @@
+# Draft, not tested.
+# RHACM on the hub cluster with the SiteConfig operator enabled.
+# Check the channel: oc get packagemanifest advanced-cluster-management -o jsonpath='{.status.channels[*].name}'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: open-cluster-management
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: open-cluster-management
+  namespace: open-cluster-management
+spec:
+  targetNamespaces:
+    - open-cluster-management
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: advanced-cluster-management
+  namespace: open-cluster-management
+spec:
+  channel: release-5.0
+  installPlanApproval: Automatic
+  name: advanced-cluster-management
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+---
+# Apply after the operator is installed (CRD MultiClusterHub exists)
+apiVersion: operator.open-cluster-management.io/v1
+kind: MultiClusterHub
+metadata:
+  name: multiclusterhub
+  namespace: open-cluster-management
+spec:
+  overrides:
+    components:
+      - name: siteconfig
+        enabled: true

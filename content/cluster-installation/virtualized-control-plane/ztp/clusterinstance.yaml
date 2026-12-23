@@ -1,0 +1,272 @@
+# Draft, not tested.
+# ClusterInstance (SiteConfig operator) for the example cluster rbohne-vcp1.
+# The default templates create all resources in the namespace .spec.clusterName,
+# so metadata.namespace must be equal to clusterName.
+apiVersion: siteconfig.open-cluster-management.io/v1alpha1
+kind: ClusterInstance
+metadata:
+  name: rbohne-vcp1
+  namespace: rbohne-vcp1
+spec:
+  clusterName: rbohne-vcp1
+  baseDomain: coe.muc.redhat.com
+  # oc get clusterimagesets | grep 5.0
+  clusterImageSetNameRef: img5.0.5-x86-64-appsub
+  clusterType: HighlyAvailable
+  platformType: BareMetal
+  networkType: OVNKubernetes
+  # true: hosts boot the discovery ISO and register, but the installation does not start
+  holdInstallation: false
+  pullSecretRef:
+    name: pull-secret
+  # Exactly ONE public key on one line, see the bare metal IPI findings
+  sshPublicKey: '<your ssh public key>'
+  clusterNetwork:
+    - cidr: 10.128.0.0/14
+      hostPrefix: 23
+  serviceNetwork:
+    - cidr: 172.30.0.0/16
+  machineNetwork:
+    - cidr: 10.32.96.0/20
+  apiVIPs:
+    - 10.32.98.7
+  ingressVIPs:
+    - 10.32.98.8
+  additionalNTPSources:
+    - 10.32.96.1
+  extraLabels:
+    ManagedCluster:
+      vcp-lab: "true"
+  # Optional: do not import the cluster into RHACM
+  # suppressedManifests:
+  #   - ManagedCluster
+  #   - KlusterletAddonConfig
+  templateRefs:
+    - name: ai-cluster-templates-v1
+      namespace: open-cluster-management
+  nodes:
+    - hostName: control-plane-0
+      role: master
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0
+      bmcCredentialsName:
+        name: control-plane-0-bmc-secret
+      bootMACAddress: "0E:C0:EF:20:62:0D"
+      bootMode: UEFI
+      automatedCleaningMode: disabled
+      rootDeviceHints:
+        deviceName: /dev/vda
+      nodeNetwork:
+        interfaces:
+          - name: enp1s0
+            macAddress: "0E:C0:EF:20:62:0D"
+        config:
+          interfaces:
+            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+            - name: enp1s0
+              type: ethernet
+              state: up
+              mtu: 1450
+              identifier: mac-address
+              mac-address: "0E:C0:EF:20:62:0D"
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.13
+                    prefix-length: 20
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: enp1s0
+                table-id: 254
+      templateRefs:
+        - name: ai-node-templates-v1
+          namespace: open-cluster-management
+    - hostName: control-plane-1
+      role: master
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-1
+      bmcCredentialsName:
+        name: control-plane-1-bmc-secret
+      bootMACAddress: "0E:C0:EF:20:62:0E"
+      bootMode: UEFI
+      automatedCleaningMode: disabled
+      rootDeviceHints:
+        deviceName: /dev/vda
+      nodeNetwork:
+        interfaces:
+          - name: enp1s0
+            macAddress: "0E:C0:EF:20:62:0E"
+        config:
+          interfaces:
+            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+            - name: enp1s0
+              type: ethernet
+              state: up
+              mtu: 1450
+              identifier: mac-address
+              mac-address: "0E:C0:EF:20:62:0E"
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.14
+                    prefix-length: 20
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: enp1s0
+                table-id: 254
+      templateRefs:
+        - name: ai-node-templates-v1
+          namespace: open-cluster-management
+    - hostName: control-plane-2
+      role: master
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-2
+      bmcCredentialsName:
+        name: control-plane-2-bmc-secret
+      bootMACAddress: "0E:C0:EF:20:62:0F"
+      bootMode: UEFI
+      automatedCleaningMode: disabled
+      rootDeviceHints:
+        deviceName: /dev/vda
+      nodeNetwork:
+        interfaces:
+          - name: enp1s0
+            macAddress: "0E:C0:EF:20:62:0F"
+        config:
+          interfaces:
+            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+            - name: enp1s0
+              type: ethernet
+              state: up
+              mtu: 1450
+              identifier: mac-address
+              mac-address: "0E:C0:EF:20:62:0F"
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.15
+                    prefix-length: 20
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: enp1s0
+                table-id: 254
+      templateRefs:
+        - name: ai-node-templates-v1
+          namespace: open-cluster-management
+    - hostName: worker-0
+      role: worker
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-0
+      bmcCredentialsName:
+        name: worker-0-bmc-secret
+      bootMACAddress: "0E:C0:EF:20:62:10"
+      bootMode: UEFI
+      automatedCleaningMode: disabled
+      rootDeviceHints:
+        deviceName: /dev/vda
+      nodeNetwork:
+        interfaces:
+          - name: enp1s0
+            macAddress: "0E:C0:EF:20:62:10"
+        config:
+          interfaces:
+            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+            - name: enp1s0
+              type: ethernet
+              state: up
+              mtu: 1450
+              identifier: mac-address
+              mac-address: "0E:C0:EF:20:62:10"
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.16
+                    prefix-length: 20
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: enp1s0
+                table-id: 254
+      templateRefs:
+        - name: ai-node-templates-v1
+          namespace: open-cluster-management
+    - hostName: worker-1
+      role: worker
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-1
+      bmcCredentialsName:
+        name: worker-1-bmc-secret
+      bootMACAddress: "0E:C0:EF:20:62:11"
+      bootMode: UEFI
+      automatedCleaningMode: disabled
+      rootDeviceHints:
+        deviceName: /dev/vda
+      nodeNetwork:
+        interfaces:
+          - name: enp1s0
+            macAddress: "0E:C0:EF:20:62:11"
+        config:
+          interfaces:
+            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+            - name: enp1s0
+              type: ethernet
+              state: up
+              mtu: 1450
+              identifier: mac-address
+              mac-address: "0E:C0:EF:20:62:11"
+              ipv4:
+                enabled: true
+                address:
+                  - ip: 10.32.98.17
+                    prefix-length: 20
+                dhcp: false
+              ipv6:
+                enabled: false
+          dns-resolver:
+            config:
+              server:
+                - 10.32.96.1
+                - 10.32.96.31
+          routes:
+            config:
+              - destination: 0.0.0.0/0
+                next-hop-address: 10.32.111.254
+                next-hop-interface: enp1s0
+                table-id: 254
+      templateRefs:
+        - name: ai-node-templates-v1
+          namespace: open-cluster-management
