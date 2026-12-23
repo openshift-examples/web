@@ -674,3 +674,21 @@ Other kernel arguments that help with initramfs network problems:
     Management (RHACM) or the multicluster engine (MCE) installs the cluster from
     `ClusterInstance` / `BareMetalHost` resources and uses the same KubeVirt Redfish
     endpoints as BMC addresses.
+
+## ToDo
+
+Open tasks of this lab:
+
+* [x] Bare metal IPI installation tested with OpenShift v5.0.5
+* [ ] File the issue: `virtproxyd` is missing in the provisioner node preparation,
+      see [issue draft](issue-drafts/virtproxyd.md) and [Requirements for the installer host](#requirements-for-the-installer-host)
+* [ ] File the issue: multiple SSH keys in `sshKey` break Ironic on the bootstrap VM,
+      see [issue draft](issue-drafts/sshkey.md)
+* [ ] Follow up [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238)
+      (provisioner node requirement missing in the virtualized control planes documentation)
+* [ ] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
+      so that the Helm charts `ocp-v-redfish` and `ocp-v-vcp-lab` are published
+* [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
+* [ ] Install the same cluster with the agent-based installer and compare it with the bare metal IPI
+      installation (BareMetalHosts, Machines, MachineSets, nodes)
+* [ ] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
