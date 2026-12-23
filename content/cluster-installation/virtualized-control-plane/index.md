@@ -347,8 +347,8 @@ The agent-based installer uses the **same** `install-config.yaml` as [bare metal
 `baremetal-ipi/install-config.yaml`, including the BMC addresses. There is deliberately only one
 file, so the two methods install exactly the same cluster and the configurations cannot drift apart.
 The installer does not use the BMC data to boot the hosts, but it creates the BareMetalHosts of the
-new cluster with it. The settings from the bare metal IPI section apply here as well: interface name `enp1s0`, exactly one
-key in `sshKey`, no `fips: true`, placeholders for the Redfish password and the pull secret.
+new cluster with it. The settings from the bare metal IPI section apply here as well: `identifier: mac-address` in the
+NMState configuration, exactly one key in `sshKey`, no `fips: true`, placeholders for the Redfish password and the pull secret.
 
 The Redfish system ID in `hosts[].bmc.address` is `<namespace>.<vm>`. Adjust it if your VMs run in
 another namespace than `rbohne-vcp1`.
@@ -653,7 +653,7 @@ The same file is used by the [agent-based installer](#agent-based-installer).
 
 === "install-config.yaml"
 
-    ```yaml title="install-config.yaml (placeholders for secrets)" hl_lines="34 42 47 50-51 236"
+    ```yaml title="install-config.yaml (placeholders for secrets)" hl_lines="34 42 47 50-51 57 236"
     --8<-- "content/cluster-installation/virtualized-control-plane/baremetal-ipi/install-config.yaml"
     ```
 
@@ -661,10 +661,14 @@ The same file is used by the [agent-based installer](#agent-based-installer).
     2. Must match the MAC address in the VM manifest.
     3. `redfish-virtualmedia+https://<redfish route>/redfish/v1/Systems/<namespace>.<vm>`
     4. The route uses the default ingress certificate.
-    5. NMState configuration with the static IP. The interface name must match the name
-       RHEL CoreOS gives the NIC (`enp1s0` in KubeVirt VMs, **not** `eth0`), see
-       [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
-    6. Exactly **one** public key on one line, see the warning above.
+    5. NMState configuration with the static IP. Without `identifier: mac-address` the
+       interface name must match the name RHEL CoreOS gives the NIC (`enp1s0` in KubeVirt VMs,
+       **not** `eth0`), see [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
+    6. With `identifier: mac-address`, NMState identifies the interface by
+       its `mac-address`, not by its name anymore. `name` is only the name of the
+       connection profile. See the KCS
+       [7055875](https://access.redhat.com/kb/7055875).
+    7. Exactly **one** public key on one line, see the warning above.
 
 === "Download: install-config.yaml"
 
@@ -842,8 +846,9 @@ journalctl -b -u ignition-fetch.service
 
 Example: `ip -br link` shows the NIC as `enp1s0`, but the files in
 `/run/NetworkManager/system-connections/` were generated for `eth0`, because the
-`networkConfig` in `install-config.yaml` used `name: eth0`. The connection profile never
-matches a device and the node stays without an IP address.
+`networkConfig` in `install-config.yaml` used `name: eth0` **without**
+`identifier: mac-address`. NMState then identifies the interface by its name, the connection
+profile never matches a device and the node stays without an IP address.
 
 ```shell title="Interface name mismatch" hl_lines="3 5"
 % ip -br link
@@ -856,7 +861,11 @@ eth0.nmconnection
 KubeVirt VMs use predictable interface names based on the PCI slot (`enp1s0` = PCI bus 1, slot 0).
 Ways to fix it:
 
-* **Recommended**: use the real interface name (`enp1s0`) in `networkConfig.interfaces[].name`
+* **Recommended**: add `identifier: mac-address` and `mac-address` to the interface in
+  `networkConfig`. NMState identifies the interface by its MAC address, `name` is only the
+  name of the connection profile, see the KCS [7055875](https://access.redhat.com/kb/7055875).
+  The example files use this and the real interface name (`enp1s0`) as well.
+* Use the real interface name (`enp1s0`) in `networkConfig.interfaces[].name`
   and `routes.config[].next-hop-interface`.
 * Pin the name to the MAC address with the kernel argument `ifname=eth0:0e:c0:ef:20:62:0d`
   (lowercase MAC, also needed on the installed system).
@@ -1153,7 +1162,7 @@ settings, the node settings are shown on the first node.
 
 === "clusterinstance.yaml"
 
-    ```yaml title="clusterinstance.yaml" hl_lines="9 11 13 17 20 41 47 50 58-59"
+    ```yaml title="clusterinstance.yaml" hl_lines="9 11 13 17 20 41 47 50 58-59 65"
     --8<-- "content/cluster-installation/virtualized-control-plane/ztp/clusterinstance.yaml"
     ```
 
@@ -1168,9 +1177,13 @@ settings, the node settings are shown on the first node.
     7. The same Redfish URLs as in `baremetal-ipi/install-config.yaml`.
     8. The MAC address of the VM.
     9. The MAC address of the VM, the same as `bootMACAddress`.
-    10. The NMState configuration with the static IP and the interface name `enp1s0`
-        (RHEL CoreOS names the KubeVirt NIC `enp1s0`, not `eth0`), the same as
-        `networkConfig` in the bare metal IPI installation.
+    10. The NMState configuration with the static IP, the same as `networkConfig` in the
+        bare metal IPI installation. It works with the static network configuration of the
+        assisted installer as well.
+    11. With `identifier: mac-address`, NMState identifies the interface by
+        its `mac-address`, not by its name anymore. `name` is only the name of the
+        connection profile. See the KCS
+        [7055875](https://access.redhat.com/kb/7055875).
 
 === "Download: clusterinstance.yaml"
 
@@ -1320,8 +1333,6 @@ To be answered by the test:
 * Hub: isar (shared hub, a cluster-admin grants `ClusterInstance` and `NMStateConfig` in the namespace,
   import into the RHACM of isar or `suppressedManifests`) or a dedicated hub cluster in VMs?
 * Minimal discovery ISO (default, the VMs download the rootfs from the image service route) or full ISO?
-* Does `identifier: mac-address` in the NMState configuration work with the static network
-  configuration of the assisted installer (worked with bare metal IPI)?
 * Is `holdInstallation: false` accepted as a change of an existing `ClusterInstance`, or must the
   `AgentClusterInstall` be patched?
 
@@ -1339,6 +1350,13 @@ Open tasks of this lab:
       see [issue draft](issue-drafts/sshkey.md)
 * [ ] File the issue: the boot steps of the agent-based installation (VCP documentation 4.1 step 5)
       are missing, see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
+* [ ] File a doc bug: the static network examples in "Installing on bare metal" and
+      "Installing an on-premise cluster with the Agent-based Installer" use the interface name
+      (`eth0`) without `identifier: mac-address`. Without it the NMState configuration only works if
+      the name matches the name RHEL CoreOS gives the NIC, see the KCS
+      [7055875](https://access.redhat.com/kb/7055875) and
+      [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs),
+      see [issue draft](issue-drafts/nmstate-identifier.md)
 * [ ] Follow up [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238)
       (provisioner node requirement missing in the virtualized control planes documentation)
 * [ ] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
