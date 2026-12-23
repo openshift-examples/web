@@ -67,10 +67,12 @@ service account, a ClusterRole (bound to the release namespace with a RoleBindin
 the config secret, the deployment, a service and an edge route into the release
 namespace. KubeVirt Redfish can only manage VMs in its own namespace.
 
-Create the namespace for the cluster and add the Helm repository:
+Create the namespace for the cluster and add the Helm repository. All commands on this page use
+the variable `NAMESPACE`:
 
 ```shell
-oc new-project rbohne-vcp1
+export NAMESPACE=rbohne-vcp1
+oc new-project ${NAMESPACE}
 helm repo add openshift-examples https://openshift-examples.github.io/charts/
 ```
 
@@ -104,7 +106,7 @@ Both grant kubevirt-redfish the same permissions:
 
     ```shell
     helm upgrade --install kubevirt-redfish openshift-examples/ocp-v-redfish \
-      --namespace rbohne-vcp1 \
+      --namespace ${NAMESPACE} \
       -f kubevirt-redfish-values.yaml
     ```
 
@@ -150,7 +152,7 @@ Both grant kubevirt-redfish the same permissions:
     ```shell title="Check and install without cluster admin"
     oc auth can-i bind clusterroles/kubevirt-redfish-role
     helm upgrade --install kubevirt-redfish openshift-examples/ocp-v-redfish \
-      --namespace rbohne-vcp1 \
+      --namespace ${NAMESPACE} \
       -f kubevirt-redfish-values.yaml \
       --set createClusterRole=false
     ```
@@ -162,7 +164,7 @@ Both grant kubevirt-redfish the same permissions:
 
     ```shell
     helm template kubevirt-redfish openshift-examples/ocp-v-redfish \
-      --namespace rbohne-vcp1 \
+      --namespace ${NAMESPACE} \
       -f kubevirt-redfish-values.yaml | oc apply -f -
     ```
 
@@ -172,7 +174,7 @@ Both grant kubevirt-redfish the same permissions:
 Check the deployment and get the route host:
 
 ```shell
-oc get deployment,route -n rbohne-vcp1 -l app.kubernetes.io/name=kubevirt-redfish
+oc get deployment,route -n ${NAMESPACE} -l app.kubernetes.io/name=kubevirt-redfish
 ```
 
 ### Create the virtual machines
@@ -224,7 +226,7 @@ of the chart. The Secret is attached to the VM as a disk, so the credentials end
 Helm values nor in the VM spec.
 
 ```shell
-oc create secret generic rh-subscription -n rbohne-vcp1 \
+oc create secret generic rh-subscription -n ${NAMESPACE} \
   --from-literal=org=<ORG_ID> \
   --from-literal=activationKey=<ACTIVATION_KEY>
 ```
@@ -236,7 +238,7 @@ Without the Secret, the provisioning VM stays in `Starting` (virt-launcher pod e
 
 ```shell title="Create VMs and PodDisruptionBudget"
 helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
-  --namespace rbohne-vcp1 \
+  --namespace ${NAMESPACE} \
   -f lab-values.yaml
 ```
 
@@ -253,7 +255,7 @@ The OpenShift console shows it under **Guest login credentials** on the overview
 or read it from the VM spec:
 
 ```shell
-oc get vm provisioning -n rbohne-vcp1 \
+oc get vm provisioning -n ${NAMESPACE} \
   -o jsonpath='{.spec.template.spec.volumes[?(@.name=="cloudinitdisk")].cloudInitNoCloud.userData}' \
   | grep '^password:'
 ```
@@ -277,7 +279,7 @@ oc get vm provisioning -n rbohne-vcp1 \
 
 ```shell
 export PASSWORD=xxxx
-export REDFISH_HOST=redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com
+export REDFISH_HOST=redfish-${NAMESPACE}.apps.isar.coe.muc.redhat.com
 ```
 
 Example output with only the control plane VMs deployed:
@@ -421,13 +423,13 @@ Insert the ISO as virtual media. KubeVirt Redfish 5.0 lists the virtual media de
 ```shell title="Insert the ISO into all VMs"
 export ISO_URL=http://<provisioning-vm-ip>/agent.x86_64.iso
 
-for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{"Image": "'"$ISO_URL"'"}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.InsertMedia
+    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.InsertMedia
 
 done;
 ```
@@ -437,12 +439,12 @@ KubeVirt Redfish downloads the ISO into one PVC per VM (`<vm>-bootiso-*`, storag
 the helper pods are done and every VM shows `Inserted: true` before you power on the VMs:
 
 ```shell title="Check the virtual media"
-oc get pvc,pod -n rbohne-vcp1 | grep bootiso
+oc get pvc,pod -n ${NAMESPACE} | grep bootiso
 
-for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
   curl -sk -u admin:$PASSWORD \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd | jq -c '{Inserted, Image}'
+    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd | jq -c '{Inserted, Image}'
 done;
 ```
 
@@ -450,13 +452,13 @@ Boot from the CD once. KubeVirt Redfish sets the boot order in the VM spec (CD-R
 restores it right after the VM has started:
 
 ```shell title="Boot override: CD once"
-for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X PATCH -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{"Boot": {"BootSourceOverrideTarget": "Cd", "BootSourceOverrideEnabled": "Once"}}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}
+    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}
 
 done;
 ```
@@ -471,7 +473,7 @@ for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
   curl -k -X POST -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{"ResetType": "On"}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/Actions/ComputerSystem.Reset
+    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/Actions/ComputerSystem.Reset
 
 done;
 ```
@@ -494,7 +496,7 @@ Watch the VMs on the hosting cluster and the services on the rendezvous host:
 
 ```shell title="Watch the installation"
 # Hosting cluster
-oc get vm,vmi -n rbohne-vcp1 -w
+oc get vm,vmi -n ${NAMESPACE} -w
 # Rendezvous host
 ssh core@10.32.98.13 journalctl -f -u assisted-service -u agent
 # New cluster, as soon as the API is up
@@ -557,8 +559,8 @@ removes the CD-ROM from the VM spec and deletes the ISO PVC. The running VMI kee
 PVC stays `Terminating` and the VM shows the condition `RestartRequired=True`:
 
 ```shell title="Check ISO PVCs and RestartRequired"
-oc get pvc -n rbohne-vcp1 | grep bootiso
-oc get vm -n rbohne-vcp1 -l redfish-enabled=true \
+oc get pvc -n ${NAMESPACE} | grep bootiso
+oc get vm -n ${NAMESPACE} -l redfish-enabled=true \
   -o custom-columns='NAME:.metadata.name,RESTART_REQUIRED:.status.conditions[?(@.type=="RestartRequired")].status'
 ```
 
@@ -567,7 +569,7 @@ kube-apiserver are healthy before you restart the next VM:
 
 ```shell title="Rolling restart of one VM"
 # Hosting cluster
-virtctl restart -n rbohne-vcp1 worker-0
+virtctl restart -n ${NAMESPACE} worker-0
 # New cluster
 oc wait --for=condition=Ready node/worker-0 --timeout=15m
 oc get co etcd kube-apiserver
@@ -589,13 +591,13 @@ To reset the lab (for example before another installation method), power off the
 eject the ISO. The next installation also needs empty disks, see [Prepare the VMs](#prepare-the-vms).
 
 ```shell title="Power off all VMs"
-for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{"ResetType": "ForceOff"}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/Actions/ComputerSystem.Reset
+    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/Actions/ComputerSystem.Reset
 
 done;
 ```
@@ -604,18 +606,18 @@ done;
 List the supported reset types of a system:
 
 ```shell
-curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.control-plane-0 \
+curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.control-plane-0 \
   | jq '{PowerState, ResetTypes: .Actions["#ComputerSystem.Reset"]["ResetType@Redfish.AllowableValues"]}'
 ```
 
 ```shell title="Eject the ISO from all VMs"
-for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
 
   curl -k -X POST -u admin:$PASSWORD \
     -H "Content-Type: application/json" \
     -d '{}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
+    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
 
 done;
 ```
@@ -751,7 +753,7 @@ Watch the VMs and the BareMetalHosts:
 
 ```shell title="Watch VMs and BareMetalHosts"
 # Hosting cluster
-oc get vm,vmi -n rbohne-vcp1 -w
+oc get vm,vmi -n ${NAMESPACE} -w
 # New cluster, as soon as the API is up
 export KUBECONFIG=~/install-ipi/auth/kubeconfig
 oc get bmh -n openshift-machine-api -w
@@ -801,10 +803,10 @@ with `ignition-fetch.service` retrying the URL (`GET error ... connect: network 
 Open the console of the VM:
 
 ```shell
-virtctl console -n rbohne-vcp1 control-plane-0
+virtctl console -n ${NAMESPACE} control-plane-0
 ```
 
-Or use the graphical console with `virtctl vnc -n rbohne-vcp1 control-plane-0`.
+Or use the graphical console with `virtctl vnc -n ${NAMESPACE} control-plane-0`.
 
 Interrupt the boot in GRUB: press `e` and append these options to the line starting with `linux`,
 then boot with `Ctrl+X`:
@@ -1052,7 +1054,7 @@ the file.
 
 ```shell
 oc apply -f ztp-namespace-rbac.yaml
-oc auth can-i create clusterinstances.siteconfig.open-cluster-management.io -n rbohne-vcp1
+oc auth can-i create clusterinstances.siteconfig.open-cluster-management.io -n ${NAMESPACE}
 ```
 
 The SiteConfig operator creates the cluster-scoped `ManagedCluster` with its own service account.
@@ -1068,10 +1070,10 @@ then recreate the VMs and their disks with the chart `ocp-v-vcp-lab`. The provis
 needed for ZTP.
 
 ```shell title="Recreate the VMs with empty disks"
-helm uninstall vcp1 --namespace rbohne-vcp1
-oc get vm,dv,pvc -n rbohne-vcp1
+helm uninstall vcp1 --namespace ${NAMESPACE}
+oc get vm,dv,pvc -n ${NAMESPACE}
 helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
-  --namespace rbohne-vcp1 \
+  --namespace ${NAMESPACE} \
   -f lab-values.yaml \
   --set provisioning.enabled=false
 ```
@@ -1080,10 +1082,10 @@ Wait until the VMs and DataVolumes are gone before you install the chart again. 
 stays installed. Check that all VMs are powered off and have no ISO inserted:
 
 ```shell title="Check power state and virtual media"
-for vm in $( oc get vm -n rbohne-vcp1 -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
-  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm} | jq '{PowerState}'
-  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/Cd | jq '{Inserted, Image}'
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm} | jq '{PowerState}'
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd | jq '{Inserted, Image}'
 done;
 ```
 
@@ -1095,7 +1097,7 @@ The default templates create all resources in the namespace with the name of the
 Create the pull secret from [console.redhat.com](https://console.redhat.com/openshift/install/pull-secret):
 
 ```shell
-oc create secret generic pull-secret -n rbohne-vcp1 \
+oc create secret generic pull-secret -n ${NAMESPACE} \
   --type=kubernetes.io/dockerconfigjson \
   --from-file=.dockerconfigjson=pull-secret.txt
 ```
@@ -1195,17 +1197,17 @@ The SiteConfig operator renders and applies the manifests. The condition `Render
 must be `True`:
 
 ```shell title="Check the rendered manifests"
-oc get clusterinstance rbohne-vcp1 -n rbohne-vcp1 \
+oc get clusterinstance rbohne-vcp1 -n ${NAMESPACE} \
   -o jsonpath='{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.message}{"\n"}{end}'
-oc get clusterinstance rbohne-vcp1 -n rbohne-vcp1 -o jsonpath='{.status.manifestsRendered}' | jq
+oc get clusterinstance rbohne-vcp1 -n ${NAMESPACE} -o jsonpath='{.status.manifestsRendered}' | jq
 ```
 
 The image service builds the discovery ISO, Ironic inserts it via Redfish and powers on the VMs:
 
 ```shell title="Watch hosts, ISO and agents on the hub"
-oc get preprovisioningimage,bmh -n rbohne-vcp1
-oc get vm,vmi,pvc -n rbohne-vcp1 -w
-oc get agent -n rbohne-vcp1 \
+oc get preprovisioningimage,bmh -n ${NAMESPACE}
+oc get vm,vmi,pvc -n ${NAMESPACE} -w
+oc get agent -n ${NAMESPACE} \
   -o custom-columns='NAME:.metadata.name,HOST:.spec.hostname,ROLE:.spec.role,APPROVED:.spec.approved,STATE:.status.debugInfo.state'
 ```
 
@@ -1213,23 +1215,23 @@ Check the virtual media of a VM via Redfish:
 
 ```shell
 curl -sk -u admin:$PASSWORD \
-  https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.control-plane-0/VirtualMedia/Cd | jq '{Inserted, Image}'
+  https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.control-plane-0/VirtualMedia/Cd | jq '{Inserted, Image}'
 ```
 
 With `holdInstallation: true`, start the installation as soon as all five agents are approved and
 ready:
 
 ```shell
-oc patch clusterinstance rbohne-vcp1 -n rbohne-vcp1 --type merge \
+oc patch clusterinstance rbohne-vcp1 -n ${NAMESPACE} --type merge \
   -p '{"spec":{"holdInstallation":false}}'
 ```
 
 Follow the installation:
 
 ```shell title="Installation progress"
-oc get agentclusterinstall rbohne-vcp1 -n rbohne-vcp1 \
+oc get agentclusterinstall rbohne-vcp1 -n ${NAMESPACE} \
   -o jsonpath='{.status.debugInfo.state}{"\t"}{.status.debugInfo.stateInfo}{"\n"}'
-oc get agentclusterinstall rbohne-vcp1 -n rbohne-vcp1 \
+oc get agentclusterinstall rbohne-vcp1 -n ${NAMESPACE} \
   -o jsonpath='{.status.debugInfo.eventsURL}{"\n"}'
 oc get managedcluster rbohne-vcp1
 ```
@@ -1239,8 +1241,8 @@ The events URL returns the installation events of the assisted service as JSON, 
 Get the kubeconfig and the `kubeadmin` password of the new cluster:
 
 ```shell title="Access the new cluster"
-oc extract secret/rbohne-vcp1-admin-kubeconfig -n rbohne-vcp1 --to=- --keys=kubeconfig > kubeconfig-vcp1
-oc extract secret/rbohne-vcp1-admin-password -n rbohne-vcp1 --to=- --keys=password
+oc extract secret/rbohne-vcp1-admin-kubeconfig -n ${NAMESPACE} --to=- --keys=kubeconfig > kubeconfig-vcp1
+oc extract secret/rbohne-vcp1-admin-password -n ${NAMESPACE} --to=- --keys=password
 KUBECONFIG=kubeconfig-vcp1 oc get nodes,bmh -A
 ```
 
@@ -1249,7 +1251,7 @@ KUBECONFIG=kubeconfig-vcp1 oc get nodes,bmh -A
 Deleting the `ClusterInstance` deletes all rendered resources, including the `ManagedCluster`:
 
 ```shell
-oc delete clusterinstance rbohne-vcp1 -n rbohne-vcp1
+oc delete clusterinstance rbohne-vcp1 -n ${NAMESPACE}
 ```
 
 Power off the VMs and eject the virtual media before you use another installation method, see
