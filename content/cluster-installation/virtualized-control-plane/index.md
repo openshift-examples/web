@@ -76,24 +76,29 @@ oc new-project ${NAMESPACE}
 helm repo add openshift-examples https://openshift-examples.github.io/charts/
 ```
 
-Adjust the values file before you install the chart:
+Adjust the values file before you install the chart. Click the (+) annotations in the file
+for an explanation of the values to change:
 
-* `config.chassis[].namespace`: the namespace of the VMs
-* `config.chassis[].vm_selector`: only VMs with the label `redfish-enabled: "true"` get a virtual BMC
-* `config.authentication.users[].password.hash`: bcrypt hash of the Redfish password (required),
-  for example created with `htpasswd -nbBC 12 "" '<password>' | tr -d ':\n'`
-* `config.datavolume.storage_class`: storage class for the PVCs of the virtual media (ISO), shared storage (required)
+=== "kubevirt-redfish-values.yaml"
+
+    ```yaml title="kubevirt-redfish-values.yaml" hl_lines="4 6-8 13 16"
+    --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish-values.yaml"
+    ```
+
+    1. The namespace of the VMs.
+    2. Only VMs with the label `redfish-enabled: "true"` get a virtual BMC.
+    3. Bcrypt hash of the Redfish password (required), for example created with:
+
+        ```shell
+        htpasswd -nbBC 12 "" '<password>' | tr -d ':\n'
+        ```
+
+    4. Storage class for the PVCs of the virtual media (ISO), shared storage (required).
 
 === "Download: kubevirt-redfish-values.yaml"
 
     ```shell
     curl -L -O {{ page.canonical_url }}lab-environment/kubevirt-redfish-values.yaml
-    ```
-
-=== "kubevirt-redfish-values.yaml"
-
-    ```yaml
-    --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish-values.yaml"
     ```
 
 Install the chart. The chart supports two ways, depending on your permissions.
@@ -126,16 +131,16 @@ Both grant kubevirt-redfish the same permissions:
     * per user or service account that installs the chart: a ClusterRoleBinding to
       `bind-kubevirt-redfish-role`. Adjust name and subject in the file.
 
-    === "Download: kubevirt-redfish-rbac.yaml"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}lab-environment/kubevirt-redfish-rbac.yaml
-        ```
-
     === "kubevirt-redfish-rbac.yaml"
 
         ```yaml title="kubevirt-redfish-rbac.yaml"
         --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish-rbac.yaml"
+        ```
+
+    === "Download: kubevirt-redfish-rbac.yaml"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}lab-environment/kubevirt-redfish-rbac.yaml
         ```
 
     The cluster-admin applies the file:
@@ -202,16 +207,16 @@ The namespace needs the network attachment definitions `nodes.network` and `prov
 The values file contains only the settings of the example cluster, see
 `helm show values openshift-examples/ocp-v-vcp-lab` for all options.
 
-=== "Download: lab-values.yaml"
-
-    ```shell
-    curl -L -O {{ page.canonical_url }}lab-environment/lab-values.yaml
-    ```
-
 === "lab-values.yaml"
 
     ```yaml
     --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/lab-values.yaml"
+    ```
+
+=== "Download: lab-values.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}lab-environment/lab-values.yaml
     ```
 
 #### Subscription credentials for the provisioning VM
@@ -350,16 +355,16 @@ another namespace than `rbohne-vcp1`.
 
 `agent-config.yaml` only sets the rendezvous IP:
 
-=== "Download: agent-config.yaml"
-
-    ```shell
-    curl -L -O {{ page.canonical_url }}agent-based/agent-config.yaml
-    ```
-
 === "agent-config.yaml"
 
     ```yaml
     --8<-- "content/cluster-installation/virtualized-control-plane/agent-based/agent-config.yaml"
+    ```
+
+=== "Download: agent-config.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}agent-based/agent-config.yaml
     ```
 
 !!! warning "Keep all host settings in `install-config.yaml`"
@@ -631,18 +636,9 @@ does everything: it starts a bootstrap VM on the installer host, and Ironic on t
 bootstrap VM uses the Redfish API of KubeVirt Redfish to insert virtual media,
 power on the VMs and write RHEL CoreOS to their disks.
 
-Important settings in `baremetal-ipi/install-config.yaml`:
-
-* `platform.baremetal.provisioningNetwork: Disabled`: no separate provisioning network,
-  everything runs over the bridged machine network
-* `hosts[].bmc.address`: `redfish-virtualmedia+https://<redfish route>/redfish/v1/Systems/<namespace>.<vm>`
-* `hosts[].bmc.disableCertificateVerification: true`: the route uses the default ingress certificate
-* `hosts[].bootMACAddress`: must match the MAC address in the VM manifest
-* `hosts[].networkConfig`: NMState configuration with the static IP. The interface name
-  must match the name RHEL CoreOS gives the NIC (`enp1s0` in KubeVirt VMs, **not** `eth0`),
-  see [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs) below.
-* `sshKey`: exactly **one** public key on one line, see the warning below.
-* No `fips: true`: the regular (non-FIPS) `openshift-install` binary works.
+The (+) annotations in `baremetal-ipi/install-config.yaml` explain the
+important settings, shown on the first host. The file has no `fips: true`: the regular
+(non-FIPS) `openshift-install` binary works.
 
 !!! warning "Only one SSH key in `sshKey`"
 
@@ -655,16 +651,25 @@ Important settings in `baremetal-ipi/install-config.yaml`:
 
 The same file is used by the [agent-based installer](#agent-based-installer).
 
+=== "install-config.yaml"
+
+    ```yaml title="install-config.yaml (placeholders for secrets)" hl_lines="34 42 47 50-51 236"
+    --8<-- "content/cluster-installation/virtualized-control-plane/baremetal-ipi/install-config.yaml"
+    ```
+
+    1. No separate provisioning network, everything runs over the bridged machine network.
+    2. Must match the MAC address in the VM manifest.
+    3. `redfish-virtualmedia+https://<redfish route>/redfish/v1/Systems/<namespace>.<vm>`
+    4. The route uses the default ingress certificate.
+    5. NMState configuration with the static IP. The interface name must match the name
+       RHEL CoreOS gives the NIC (`enp1s0` in KubeVirt VMs, **not** `eth0`), see
+       [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
+    6. Exactly **one** public key on one line, see the warning above.
+
 === "Download: install-config.yaml"
 
     ```shell
     curl -L -O {{ page.canonical_url }}baremetal-ipi/install-config.yaml
-    ```
-
-=== "install-config.yaml"
-
-    ```yaml title="install-config.yaml (placeholders for secrets)"
-    --8<-- "content/cluster-installation/virtualized-control-plane/baremetal-ipi/install-config.yaml"
     ```
 
 ### Requirements for the installer host
@@ -997,14 +1002,6 @@ oc patch provisioning provisioning-configuration --type merge \
     Without a `Provisioning` resource (`oc get provisioning` returns nothing, for example on a hub
     installed with platform `none`), create it with `hub/provisioning.yaml`.
 
-    === "Download: hub files"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/hub/rhacm.yaml
-        curl -L -O {{ page.canonical_url }}ztp/hub/agentserviceconfig.yaml
-        curl -L -O {{ page.canonical_url }}ztp/hub/provisioning.yaml
-        ```
-
     === "hub/rhacm.yaml"
 
         ```yaml title="hub/rhacm.yaml"
@@ -1021,6 +1018,14 @@ oc patch provisioning provisioning-configuration --type merge \
 
         ```yaml title="hub/provisioning.yaml"
         --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/provisioning.yaml"
+        ```
+
+    === "Download: hub files"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/hub/rhacm.yaml
+        curl -L -O {{ page.canonical_url }}ztp/hub/agentserviceconfig.yaml
+        curl -L -O {{ page.canonical_url }}ztp/hub/provisioning.yaml
         ```
 
     Apply `rhacm.yaml` twice: the `MultiClusterHub` fails until the operator has
@@ -1040,16 +1045,16 @@ The namespace `admin` role of RHACM allows `BareMetalHost`, `InfraEnv`, `AgentCl
 cluster-admin, a cluster-admin grants both in the namespace `rbohne-vcp1`. Adjust the subject in
 the file.
 
-=== "Download: hub/ztp-namespace-rbac.yaml"
-
-    ```shell
-    curl -L -O {{ page.canonical_url }}ztp/hub/ztp-namespace-rbac.yaml
-    ```
-
 === "hub/ztp-namespace-rbac.yaml"
 
     ```yaml title="hub/ztp-namespace-rbac.yaml"
     --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/ztp-namespace-rbac.yaml"
+    ```
+
+=== "Download: hub/ztp-namespace-rbac.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}ztp/hub/ztp-namespace-rbac.yaml
     ```
 
 ```shell
@@ -1107,30 +1112,30 @@ oc create secret generic pull-secret -n ${NAMESPACE} \
     For example for GitOps with a secret management tool. Insert the pull secret, do not store the
     file with the pull secret in Git.
 
-    === "Download: pull-secret.yaml"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/pull-secret.yaml
-        ```
-
     === "pull-secret.yaml"
 
         ```yaml title="pull-secret.yaml"
         --8<-- "content/cluster-installation/virtualized-control-plane/ztp/pull-secret.yaml"
         ```
 
+    === "Download: pull-secret.yaml"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/pull-secret.yaml
+        ```
+
 Create one BMC secret per node with the KubeVirt Redfish credentials:
-
-=== "Download: bmc-secrets.yaml"
-
-    ```shell
-    curl -L -O {{ page.canonical_url }}ztp/bmc-secrets.yaml
-    ```
 
 === "bmc-secrets.yaml"
 
     ```yaml title="bmc-secrets.yaml"
     --8<-- "content/cluster-installation/virtualized-control-plane/ztp/bmc-secrets.yaml"
+    ```
+
+=== "Download: bmc-secrets.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}ztp/bmc-secrets.yaml
     ```
 
 Insert the Redfish password and apply the file:
@@ -1141,29 +1146,34 @@ oc apply -f bmc-secrets.yaml
 
 ### Create the ClusterInstance
 
-Important settings in `ztp/clusterinstance.yaml`:
+The (+) annotations in `ztp/clusterinstance.yaml` explain the important
+settings, the node settings are shown on the first node.
 
-* `metadata.namespace` and `spec.clusterName`: must be identical (`rbohne-vcp1`)
-* `clusterImageSetNameRef`: a `ClusterImageSet` of the hub, here `img5.0.5-x86-64-appsub`
-* `templateRefs` and `nodes[].templateRefs`: the default templates in the RHACM namespace
-* `nodes[].bmcAddress`: the same Redfish URLs as in `baremetal-ipi/install-config.yaml`
-* `nodes[].bootMACAddress` and `nodes[].nodeNetwork.interfaces[].macAddress`: the MAC addresses of the VMs
-* `nodes[].nodeNetwork.config`: the NMState configuration with the static IP and the interface name
-  `enp1s0`, the same as `networkConfig` in the bare metal IPI installation
-* `sshPublicKey`: one public key on one line
-* `holdInstallation`: with `true`, the hosts boot the discovery ISO and register, but the
-  installation does not start. Useful for a first test of the Redfish integration.
+=== "clusterinstance.yaml"
+
+    ```yaml title="clusterinstance.yaml" hl_lines="9 11 13 17 20 41 47 50 58-59"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/clusterinstance.yaml"
+    ```
+
+    1. `metadata.namespace` and `spec.clusterName` must be identical. The default templates
+       create all resources in the namespace `spec.clusterName`.
+    2. Must be identical to `metadata.namespace`.
+    3. A `ClusterImageSet` of the hub, list them with `oc get clusterimagesets`.
+    4. With `true`, the hosts boot the discovery ISO and register, but the installation
+       does not start. Useful for a first test of the Redfish integration.
+    5. Exactly **one** public key on one line, see the warning in [Bare metal IPI](#bare-metal-ipi).
+    6. The default templates in the RHACM namespace, the same for `nodes[].templateRefs`.
+    7. The same Redfish URLs as in `baremetal-ipi/install-config.yaml`.
+    8. The MAC address of the VM.
+    9. The MAC address of the VM, the same as `bootMACAddress`.
+    10. The NMState configuration with the static IP and the interface name `enp1s0`
+        (RHEL CoreOS names the KubeVirt NIC `enp1s0`, not `eth0`), the same as
+        `networkConfig` in the bare metal IPI installation.
 
 === "Download: clusterinstance.yaml"
 
     ```shell
     curl -L -O {{ page.canonical_url }}ztp/clusterinstance.yaml
-    ```
-
-=== "clusterinstance.yaml"
-
-    ```yaml title="clusterinstance.yaml"
-    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/clusterinstance.yaml"
     ```
 
 Insert the SSH public key and apply the file:
@@ -1179,16 +1189,16 @@ oc apply -f clusterinstance.yaml
     `ClusterInstance` in the target namespace, see
     [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/edge_computing/ztp-preparing-the-hub-cluster).
 
-    === "Download: hub/argocd-application.yaml"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/hub/argocd-application.yaml
-        ```
-
     === "hub/argocd-application.yaml"
 
         ```yaml title="hub/argocd-application.yaml"
         --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/argocd-application.yaml"
+        ```
+
+    === "Download: hub/argocd-application.yaml"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/hub/argocd-application.yaml
         ```
 
 ### Monitor the ZTP installation
@@ -1262,14 +1272,6 @@ Power off the VMs and eject the virtual media before you use another installatio
     These are the resources the default templates render, written by hand. Use them with MCE
     without RHACM, or to understand what the SiteConfig operator creates. Create the secrets first.
 
-    === "Download: cim files"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/cim/cluster.yaml
-        curl -L -O {{ page.canonical_url }}ztp/cim/nmstateconfigs.yaml
-        curl -L -O {{ page.canonical_url }}ztp/cim/baremetalhosts.yaml
-        ```
-
     === "cim/cluster.yaml"
 
         ```yaml title="cim/cluster.yaml"
@@ -1286,6 +1288,14 @@ Power off the VMs and eject the virtual media before you use another installatio
 
         ```yaml title="cim/baremetalhosts.yaml"
         --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/baremetalhosts.yaml"
+        ```
+
+    === "Download: cim files"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}ztp/cim/cluster.yaml
+        curl -L -O {{ page.canonical_url }}ztp/cim/nmstateconfigs.yaml
+        curl -L -O {{ page.canonical_url }}ztp/cim/baremetalhosts.yaml
         ```
 
     ```shell title="Apply the CIM resources"

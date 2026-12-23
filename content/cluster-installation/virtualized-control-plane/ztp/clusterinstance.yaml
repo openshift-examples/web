@@ -6,21 +6,18 @@ apiVersion: siteconfig.open-cluster-management.io/v1alpha1
 kind: ClusterInstance
 metadata:
   name: rbohne-vcp1
-  namespace: rbohne-vcp1
+  namespace: rbohne-vcp1 # (1)!
 spec:
-  clusterName: rbohne-vcp1
+  clusterName: rbohne-vcp1 # (2)!
   baseDomain: coe.muc.redhat.com
-  # oc get clusterimagesets | grep 5.0
-  clusterImageSetNameRef: img5.0.5-x86-64-appsub
+  clusterImageSetNameRef: img5.0.5-x86-64-appsub # (3)!
   clusterType: HighlyAvailable
   platformType: BareMetal
   networkType: OVNKubernetes
-  # true: hosts boot the discovery ISO and register, but the installation does not start
-  holdInstallation: false
+  holdInstallation: false # (4)!
   pullSecretRef:
     name: pull-secret
-  # Exactly ONE public key on one line, see the bare metal IPI findings
-  sshPublicKey: '<your ssh public key>'
+  sshPublicKey: '<your ssh public key>' # (5)!
   clusterNetwork:
     - cidr: 10.128.0.0/14
       hostPrefix: 23
@@ -41,16 +38,16 @@ spec:
   # suppressedManifests:
   #   - ManagedCluster
   #   - KlusterletAddonConfig
-  templateRefs:
+  templateRefs: # (6)!
     - name: ai-cluster-templates-v1
       namespace: open-cluster-management
   nodes:
     - hostName: control-plane-0
       role: master
-      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0 # (7)!
       bmcCredentialsName:
         name: control-plane-0-bmc-secret
-      bootMACAddress: "0E:C0:EF:20:62:0D"
+      bootMACAddress: "0E:C0:EF:20:62:0D" # (8)!
       bootMode: UEFI
       automatedCleaningMode: disabled
       rootDeviceHints:
@@ -58,10 +55,9 @@ spec:
       nodeNetwork:
         interfaces:
           - name: enp1s0
-            macAddress: "0E:C0:EF:20:62:0D"
-        config:
+            macAddress: "0E:C0:EF:20:62:0D" # (9)!
+        config: # (10)!
           interfaces:
-            # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
             - name: enp1s0
               type: ethernet
               state: up
