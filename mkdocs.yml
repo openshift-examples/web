@@ -348,5 +348,6 @@ not_in_nav: |
     /networking/sr-iov/sriov.md
     /cluster-installation/virtualized-control-plane/issue-drafts/virtproxyd.md
     /cluster-installation/virtualized-control-plane/issue-drafts/sshkey.md
+    /cluster-installation/virtualized-control-plane/issue-drafts/vcp-abi-boot-steps.md
 
 docs_dir: content/

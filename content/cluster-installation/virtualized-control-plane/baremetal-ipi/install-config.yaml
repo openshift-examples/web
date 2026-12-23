@@ -28,6 +28,8 @@ networking:
   machineNetwork:
     - cidr: 10.32.96.0/20
 platform:
+  # Also used by the agent-based installer: it does not use the BMC data to boot
+  # the hosts, but creates the BareMetalHosts with it.
   baremetal:
     provisioningNetwork: Disabled
     apiVIPs:
