@@ -1,0 +1,80 @@
+# Prerequisites to install KubeVirt Redfish without cluster-admin
+# (Helm chart ocp-v-redfish with createClusterRole=false).
+# Apply as cluster-admin. The ClusterRoles once per cluster, the
+# ClusterRoleBinding per user or service account that installs the chart.
+# Same content as rbac/ in the chart ocp-v-redfish.
+
+# kubevirt-redfish-role: the kubevirt-redfish permissions, identical to the
+# ClusterRole the chart creates with createClusterRole=true.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubevirt-redfish-role
+  labels:
+    app.kubernetes.io/name: kubevirt-redfish
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: ["kubevirt.io"]
+    resources: ["virtualmachines", "virtualmachineinstances"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["kubevirt.io"]
+    resources: ["virtualmachines/status", "virtualmachineinstances/status"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["kubevirt.io"]
+    resources: ["virtualmachines/restart", "virtualmachines/start", "virtualmachines/stop"]
+    verbs: ["create"]
+  - apiGroups: ["subresources.kubevirt.io"]
+    resources: ["virtualmachineinstances/pause", "virtualmachineinstances/unpause"]
+    verbs: ["create", "update"]
+  - apiGroups: [""]
+    resources: ["pods", "services", "configmaps", "secrets"]
+    verbs: ["get", "list", "watch", "create", "update", "delete"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+  - apiGroups: ["cdi.kubevirt.io"]
+    resources: ["datavolumes", "volumeimportsources"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["get", "list"]
+---
+# bind-kubevirt-redfish-role: allows to create RoleBindings to kubevirt-redfish-role.
+# Required because the namespace admin role does not contain all rules of
+# kubevirt-redfish-role (RBAC escalation prevention).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: bind-kubevirt-redfish-role
+  labels:
+    app.kubernetes.io/name: kubevirt-redfish
+    app.kubernetes.io/component: rbac
+rules:
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["kubevirt-redfish-role"]
+    verbs: ["bind"]
+---
+# Adjust name and subject: the user or service account that installs the chart.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: bind-kubevirt-redfish-role-developer
+  labels:
+    app.kubernetes.io/name: kubevirt-redfish
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: bind-kubevirt-redfish-role
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: developer
+  # Service account instead of a user:
+  # - kind: ServiceAccount
+  #   name: agent
+  #   namespace: rbohne-agent

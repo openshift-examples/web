@@ -146,6 +146,7 @@ nav:
           - "Cluster Installation": cluster-installation/disconnected/installation.md
           - "Operator Installation": cluster-installation/disconnected/operators.md
       - SNO on OCP-V: cluster-installation/sno-on-ocpv/index.md
+      - Virtualized control planes: cluster-installation/virtualized-control-plane/index.md
       - Agent-based (proxy): cluster-installation/agent-base-proxy/index.md
       - VMware/vSphere:
           - cluster-installation/vmware/index.md
@@ -349,5 +350,9 @@ not_in_nav: |
     /cluster-installation/windows-container/on-prem/index.md
     /networking/sr-iov/deployment-sriov-eno4.md
     /networking/sr-iov/sriov.md
+    /cluster-installation/virtualized-control-plane/issue-drafts/virtproxyd.md
+    /cluster-installation/virtualized-control-plane/issue-drafts/sshkey.md
+    /cluster-installation/virtualized-control-plane/issue-drafts/vcp-abi-boot-steps.md
+    /cluster-installation/virtualized-control-plane/issue-drafts/nmstate-identifier.md
 
 docs_dir: content/

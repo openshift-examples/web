@@ -13,3 +13,6 @@ site/
 !.dev.vars.example
 .env*
 !.env.example
+
+# Local working copy of the virtualized control plane example (contains secrets)
+content/cluster-installation/virtualized-control-plane/cluster-vcp1/
