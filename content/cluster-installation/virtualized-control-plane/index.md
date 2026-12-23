@@ -327,7 +327,7 @@ Each method has its own directory with the configuration files:
 * `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs, used by bare metal IPI
   **and** the agent-based installer
 * `agent-based/`: `agent-config.yaml` with the rendezvous IP
-* `ztp/`: `ClusterInstance` and BMC secrets, hub preparation (`hub/`) and plain central
+* `ztp/`: `ClusterInstance` and BMC secret, hub preparation (`hub/`) and plain central
   infrastructure management resources (`cim/`)
 
 ## Agent-based installer
@@ -1124,24 +1124,26 @@ oc create secret generic pull-secret -n ${NAMESPACE} \
         curl -L -O {{ page.canonical_url }}ztp/pull-secret.yaml
         ```
 
-Create one BMC secret per node with the KubeVirt Redfish credentials:
+Create the BMC secret with the KubeVirt Redfish credentials. KubeVirt Redfish has only one
+user (`admin`), so all nodes share one secret: `bmcCredentialsName` in `clusterinstance.yaml`
+references `bmc-secret` for every node.
 
-=== "bmc-secrets.yaml"
+=== "bmc-secret.yaml"
 
-    ```yaml title="bmc-secrets.yaml"
-    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/bmc-secrets.yaml"
+    ```yaml title="bmc-secret.yaml"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/bmc-secret.yaml"
     ```
 
-=== "Download: bmc-secrets.yaml"
+=== "Download: bmc-secret.yaml"
 
     ```shell
-    curl -L -O {{ page.canonical_url }}ztp/bmc-secrets.yaml
+    curl -L -O {{ page.canonical_url }}ztp/bmc-secret.yaml
     ```
 
 Insert the Redfish password and apply the file:
 
 ```shell
-oc apply -f bmc-secrets.yaml
+oc apply -f bmc-secret.yaml
 ```
 
 ### Create the ClusterInstance
@@ -1185,7 +1187,7 @@ oc apply -f clusterinstance.yaml
 ??? note "GitOps: sync the ClusterInstance with Argo CD"
 
     Store `clusterinstance.yaml` in Git and let OpenShift GitOps sync it. Keep the pull secret and
-    the BMC secrets out of Git. The Argo CD application controller needs permissions for
+    the BMC secret out of Git. The Argo CD application controller needs permissions for
     `ClusterInstance` in the target namespace, see
     [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/edge_computing/ztp-preparing-the-hub-cluster).
 
