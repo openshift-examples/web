@@ -1,0 +1,18 @@
+config:
+  chassis:
+    - name: vcp1
+      namespace: rbohne-vcp1
+      service_account: kubevirt-redfish
+      vm_selector:
+        labels:
+          redfish-enabled: "true"
+  authentication:
+    users:
+      - username: admin
+        password:
+          # htpasswd -nbBC 12 "" '<password>' | tr -d ':\n'
+          hash: "$2y$05$qnz.utqQO2dPg4QHJIvkOunnZavcHx9TRawenwmNqu6mj8gcL6ygq"
+        chassis: ["vcp1"]
+  datavolume:
+    storage_class: ocs-storagecluster-cephfs
+    storage_size: 3Gi

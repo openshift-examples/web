@@ -56,154 +56,220 @@ The MAC addresses must match in the VM manifests and in `install-config.yaml`.
 
 ### Install KubeVirt Redfish
 
-Create the namespace for the cluster:
+KubeVirt Redfish is installed with the Helm chart `ocp-v-redfish` from the
+[OpenShift Examples Helm charts](https://github.com/openshift-examples/charts).
+The chart is a copy of the StormShift chart
+[kubevirt-redfish](https://github.com/stormshift/automation/tree/master/charts/kubevirt-redfish)
+and uses the OpenShift Virtualization image `kubevirt-redfish-rhel9`. It deploys a
+service account, a ClusterRole (bound to the release namespace with a RoleBinding),
+the config secret, the deployment, a service and an edge route into the release
+namespace. KubeVirt Redfish can only manage VMs in its own namespace.
+
+Create the namespace for the cluster and add the Helm repository:
 
 ```shell
 oc new-project rbohne-vcp1
+helm repo add openshift-examples https://openshift-examples.github.io/charts/
 ```
 
-Adjust `lab-environment/kubevirt-redfish/secret.yaml` before you apply it:
+Adjust the values file before you install the chart:
 
-* `chassis[].namespace`: the namespace of the VMs
-* `authentication.users[].password.hash`: bcrypt hash of the Redfish password,
-  for example created with `htpasswd -bnBC 5 "" '<password>' | tr -d ':\n'`
-* `datavolume.storage_class`: storage class for the virtual media (ISO) DataVolumes
+* `config.chassis[].namespace`: the namespace of the VMs
+* `config.chassis[].vm_selector`: only VMs with the label `redfish-enabled: "true"` get a virtual BMC
+* `config.authentication.users[].password.hash`: bcrypt hash of the Redfish password (required),
+  for example created with `htpasswd -nbBC 12 "" '<password>' | tr -d ':\n'`
+* `config.datavolume.storage_class`: storage class for the virtual media (ISO) DataVolumes (required)
 
-The `kustomization.yaml` deploys everything into the namespace `rbohne-vcp1`.
-This is required because `clusterrole.yaml` contains a namespaced `Role`:
-KubeVirt Redfish can only manage VMs in its own namespace.
-
-=== "Local copy"
+=== "Download: kubevirt-redfish-values.yaml"
 
     ```shell
-    oc apply -k lab-environment/kubevirt-redfish/
+    curl -L -O {{ page.canonical_url }}lab-environment/kubevirt-redfish-values.yaml
     ```
 
-=== "oc apply -k URL"
+=== "kubevirt-redfish-values.yaml"
+
+    ```yaml
+    --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish-values.yaml"
+    ```
+
+Install the chart. The chart supports two ways, depending on your permissions.
+Both grant kubevirt-redfish the same permissions:
+
+=== "Cluster admin"
+
+    With cluster-admin permissions, the chart creates its own ClusterRole
+    `kubevirt-redfish-<namespace>` (default, `createClusterRole: true`):
 
     ```shell
-    oc apply -k "https://github.com/openshift-examples/web/content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish?ref=main"
+    helm upgrade --install kubevirt-redfish openshift-examples/ocp-v-redfish \
+      --namespace rbohne-vcp1 \
+      -f kubevirt-redfish-values.yaml
     ```
 
-    This applies the manifests unchanged, including the example `secret.yaml`
-    (namespace `rbohne-vcp1`, example password hash and storage class).
-    Use a local copy if you need different values.
+=== "Without cluster admin"
 
-??? note "KubeVirt Redfish manifests"
+    As namespace admin, you can't create ClusterRoles. With
+    `createClusterRole=false` the chart only creates the RoleBinding to the existing
+    ClusterRole `kubevirt-redfish-role` (value `clusterRoleName`).
 
-    === "kustomization.yaml"
+    Kubernetes RBAC prevents privilege escalation: you can only create a RoleBinding
+    to a role if you have all of its permissions, or the `bind` permission for it.
+    The namespace `admin` role does not include all permissions of
+    `kubevirt-redfish-role`, for example `virtualmachines/start` or
+    `virtualmachineinstances/pause`. So a cluster-admin has to prepare:
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/kustomization.yaml"
+    * once per cluster: the ClusterRoles `kubevirt-redfish-role` and `bind-kubevirt-redfish-role`
+    * per user or service account that installs the chart: a ClusterRoleBinding to
+      `bind-kubevirt-redfish-role`. Adjust name and subject in the file.
+
+    === "Download: kubevirt-redfish-rbac.yaml"
+
+        ```shell
+        curl -L -O {{ page.canonical_url }}lab-environment/kubevirt-redfish-rbac.yaml
         ```
 
-    === "namespace.yaml"
+    === "kubevirt-redfish-rbac.yaml"
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/namespace.yaml"
+        ```yaml title="kubevirt-redfish-rbac.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish-rbac.yaml"
         ```
 
-    === "serviceaccount.yaml"
+    The cluster-admin applies the file:
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/serviceaccount.yaml"
-        ```
+    ```shell
+    oc apply -f kubevirt-redfish-rbac.yaml
+    ```
 
-    === "clusterrole.yaml"
+    The same files are in the chart directory `rbac/`
+    (`helm pull openshift-examples/ocp-v-redfish --untar`).
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/clusterrole.yaml"
-        ```
+    Check that you can bind the ClusterRole and install the chart:
 
-    === "clusterrolebinding.yaml"
+    ```shell title="Check and install without cluster admin"
+    oc auth can-i bind clusterroles/kubevirt-redfish-role
+    helm upgrade --install kubevirt-redfish openshift-examples/ocp-v-redfish \
+      --namespace rbohne-vcp1 \
+      -f kubevirt-redfish-values.yaml \
+      --set createClusterRole=false
+    ```
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/clusterrolebinding.yaml"
-        ```
+??? note "Without Helm (helm template)"
 
-    === "secret.yaml"
+    Render the chart and apply the resources, add `--set createClusterRole=false`
+    without cluster admin:
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/secret.yaml"
-        ```
+    ```shell
+    helm template kubevirt-redfish openshift-examples/ocp-v-redfish \
+      --namespace rbohne-vcp1 \
+      -f kubevirt-redfish-values.yaml | oc apply -f -
+    ```
 
-    === "deployment.yaml"
+    Resources applied with `oc apply` are not part of a Helm release. A later
+    `helm upgrade --install` refuses to take them over.
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/deployment.yaml"
-        ```
+Check the deployment and get the route host:
 
-    === "service.yaml"
-
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/service.yaml"
-        ```
-
-    === "route.yaml"
-
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/kubevirt-redfish/route.yaml"
-        ```
+```shell
+oc get deployment,route -n rbohne-vcp1 -l app.kubernetes.io/name=kubevirt-redfish
+```
 
 ### Create the virtual machines
 
-Important settings in the VM manifests:
+The Helm chart `ocp-v-vcp-lab` creates the VMs of the example cluster in the release namespace:
+
+* The control plane and worker VMs from `nodes.list`
+* A PodDisruptionBudget that keeps at least two control plane VMs running
+* The provisioning VM `provisioning`, the installer host for [bare metal IPI](#requirements-for-the-installer-host).
+  Set `provisioning.enabled: false` if you do not need it.
+
+Important settings of the control plane and worker VMs:
 
 * Label `redfish-enabled: "true"`: matches the `vm_selector` of KubeVirt Redfish
-* Label `vcp-cluster: vcp1` plus a required pod anti-affinity rule: every VM runs on a
-  different hypervisor node. The hosting cluster needs at least five nodes for this example.
-* `runStrategy: Halted`: the VMs are powered on later via Redfish
+* Labels `vcp-cluster: vcp1` and `vcp-role: control-plane` or `vcp-role: worker` plus a required
+  pod anti-affinity rule: VMs with the same role run on different hypervisor nodes.
+  The hosting cluster needs at least three nodes for this example.
+* `runStrategy: Halted`: the VMs are powered on later via Redfish. On `helm upgrade`, the chart
+  keeps the current `runStrategy` of existing VMs.
 * UEFI firmware without Secure Boot, matching `bootMode: UEFI` in `install-config.yaml`
 * CPU model `Haswell-v4` with the `vmx` feature (nested virtualization)
 * A fixed MAC address on the bridged interface
 
-The PodDisruptionBudget keeps at least two VMs with the label `vcp-cluster: vcp1` running.
-The selector matches the worker VMs too.
+The namespace needs the network attachment definitions `nodes.network` and `provisioning.network`.
+The values file contains only the settings of the example cluster, see
+`helm show values openshift-examples/ocp-v-vcp-lab` for all options.
 
-```shell title="Create VMs and PodDisruptionBudget"
-for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
-  oc apply -f lab-environment/virtual-machines/${vm}.yaml
-done
-oc apply -f lab-environment/virtual-machines/pdb.yaml
+=== "Download: lab-values.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}lab-environment/lab-values.yaml
+    ```
+
+=== "lab-values.yaml"
+
+    ```yaml
+    --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/lab-values.yaml"
+    ```
+
+#### Subscription credentials for the provisioning VM
+
+The provisioning VM registers itself with Red Hat Subscription Management during the first boot.
+The organization ID and the activation key are shown on the [Activation Keys](https://console.redhat.com/settings/connector/activation-keys)
+page of the Red Hat Hybrid Cloud Console (**Services** > **System Configuration** > **Activation Keys**),
+where you can also create a new key.
+
+Store them once in the Secret `rh-subscription` (value `provisioning.subscriptionSecret`), a prerequisite
+of the chart. The Secret is attached to the VM as a disk, so the credentials end up neither in the
+Helm values nor in the VM spec.
+
+```shell
+oc create secret generic rh-subscription -n rbohne-vcp1 \
+  --from-literal=org=<ORG_ID> \
+  --from-literal=activationKey=<ACTIVATION_KEY>
 ```
 
-??? note "VM and PodDisruptionBudget manifests"
+Without the Secret, the provisioning VM stays in `Starting` (virt-launcher pod event
+`FailedMount ... secret "rh-subscription" not found`). It starts as soon as you create the Secret.
 
-    === "control-plane-0.yaml"
+#### Install the chart
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/control-plane-0.yaml"
-        ```
+```shell title="Create VMs and PodDisruptionBudget"
+helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
+  --namespace rbohne-vcp1 \
+  -f lab-values.yaml
+```
 
-    === "control-plane-1.yaml"
+To review the manifests, render them with `helm template` instead of `helm upgrade --install`.
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/control-plane-1.yaml"
-        ```
+#### Log in to the provisioning VM
 
-    === "control-plane-2.yaml"
+SSH to the provisioning VM as `cloud-user` or `kni` with the key `provisioning.sshAuthorizedKey`.
+Add more public keys for `kni` (for example for your team) with `provisioning.kniSshAuthorizedKeys`.
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/control-plane-2.yaml"
-        ```
+The chart generates a random password for `cloud-user` (format `xxxx-xxxx-xxxx`), like the RHEL templates
+of OpenShift Virtualization. It works only on the console, SSH password login is disabled.
+The OpenShift console shows it under **Guest login credentials** on the overview page of the VirtualMachine,
+or read it from the VM spec:
 
-    === "worker-0.yaml"
+```shell
+oc get vm provisioning -n rbohne-vcp1 \
+  -o jsonpath='{.spec.template.spec.volumes[?(@.name=="cloudinitdisk")].cloudInitNoCloud.userData}' \
+  | grep '^password:'
+```
 
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/worker-0.yaml"
-        ```
+???+ note "Notes on the provisioning VM"
 
-    === "worker-1.yaml"
-
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/worker-1.yaml"
-        ```
-
-    === "pdb.yaml"
-
-        ```yaml
-        --8<-- "content/cluster-installation/virtualized-control-plane/lab-environment/virtual-machines/pdb.yaml"
-        ```
+    * On `helm upgrade`, the chart keeps the password of the existing VM (Helm `lookup`). `lookup`
+      does not work with `helm template` or Argo CD, there the password changes on every render.
+      Set `provisioning.password` in this case.
+    * The password and the inline cloud-init userData are readable by everyone with view access to
+      the namespace. KubeVirt limits inline userData to 2048 bytes, the setup script is in the
+      ConfigMap `provisioning-setup`, attached as an additional disk.
+    * cloud-init disables all repositories and enables only `rhel-10-for-x86_64-baseos-rpms` and
+      `rhel-10-for-x86_64-appstream-rpms`. An activation key can enable additional repositories
+      (in the test `rhocp-4.22-for-rhel-10-*`, the source repository returned 404) and a single
+      broken repository breaks every `dnf` command.
+    * Before you delete the provisioning VM, run `sudo subscription-manager unregister` on it to
+      avoid stale systems in the subscription inventory.
 
 ### Check the Redfish API
 
@@ -400,13 +466,19 @@ Prepare it as described in
 
 In short, the provisioner node needs:
 
-* RHEL 9 with `libvirt`, `qemu-kvm` and `virt-install` installed and `libvirtd` running
+* RHEL 10 with `libvirt`, `qemu-kvm` and `virt-install` installed and the modular libvirt daemon sockets running
 * A Linux bridge named `baremetal` connected to the machine network
   (or set `platform.baremetal.externalBridge` to the name of your bridge)
 * Network access to the Redfish route and to the machine network
 * Without DHCP on the machine network: configure a static IP for the bootstrap VM with
   `platform.baremetal.bootstrapExternalStaticIP`, `bootstrapExternalStaticGateway` and
   `bootstrapExternalStaticDNS`
+
+The VM `provisioning` from the [lab environment](#create-the-virtual-machines) is prepared this way
+via cloud-init: RHEL 10, user `kni` with sudo, libvirt with the storage pool `default`, firewalld
+with the `http` service and the bridge `baremetal` created with `nmstatectl apply`.
+Log in as `kni`, then copy the pull secret to `/home/kni/pull-secret.txt` and the
+`openshift-install` binary to the VM.
 
 ### Run the installation
 

@@ -1,0 +1,32 @@
+# Values for the Helm chart ocp-v-vcp-lab, all options:
+#   helm show values openshift-examples/ocp-v-vcp-lab
+cluster: vcp1
+
+nodes:
+  network: localnet-br-ex-coe
+  storageClass: odf-replica-two-block
+  # Lists are replaced as a whole, list all VMs
+  list:
+    - name: control-plane-0
+      role: control-plane
+      macAddress: "0E:C0:EF:20:62:0D"
+    - name: control-plane-1
+      role: control-plane
+      macAddress: "0E:C0:EF:20:62:0E"
+    - name: control-plane-2
+      role: control-plane
+      macAddress: "0E:C0:EF:20:62:0F"
+    - name: worker-0
+      role: worker
+      macAddress: "0E:C0:EF:20:62:10"
+    - name: worker-1
+      role: worker
+      macAddress: "0E:C0:EF:20:62:11"
+
+provisioning:
+  enabled: true
+  network: coe-bridge
+  sshAuthorizedKey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAOfl+764UFbDkkxpsQYjET7ZAWoVApSf4I64L1KImoc rbohne@redhat.com
+  # Additional SSH public keys for the installer user kni
+  kniSshAuthorizedKeys:
+    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEQM82o2imwpHyGVO7DxCNbdE0ZWnkp6oxdawb7/MOCT coe-muc
