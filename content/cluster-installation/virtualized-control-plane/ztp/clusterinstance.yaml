@@ -46,7 +46,7 @@ spec:
       role: master
       bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0 # (7)!
       bmcCredentialsName:
-        name: control-plane-0-bmc-secret
+        name: bmc-secret
       bootMACAddress: "0E:C0:EF:20:62:0D" # (8)!
       bootMode: UEFI
       automatedCleaningMode: disabled
@@ -90,7 +90,7 @@ spec:
       role: master
       bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-1
       bmcCredentialsName:
-        name: control-plane-1-bmc-secret
+        name: bmc-secret
       bootMACAddress: "0E:C0:EF:20:62:0E"
       bootMode: UEFI
       automatedCleaningMode: disabled
@@ -135,7 +135,7 @@ spec:
       role: master
       bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-2
       bmcCredentialsName:
-        name: control-plane-2-bmc-secret
+        name: bmc-secret
       bootMACAddress: "0E:C0:EF:20:62:0F"
       bootMode: UEFI
       automatedCleaningMode: disabled
@@ -180,7 +180,7 @@ spec:
       role: worker
       bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-0
       bmcCredentialsName:
-        name: worker-0-bmc-secret
+        name: bmc-secret
       bootMACAddress: "0E:C0:EF:20:62:10"
       bootMode: UEFI
       automatedCleaningMode: disabled
@@ -225,7 +225,7 @@ spec:
       role: worker
       bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-1
       bmcCredentialsName:
-        name: worker-1-bmc-secret
+        name: bmc-secret
       bootMACAddress: "0E:C0:EF:20:62:11"
       bootMode: UEFI
       automatedCleaningMode: disabled

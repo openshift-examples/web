@@ -19,7 +19,7 @@ spec:
   bootMACAddress: "0E:C0:EF:20:62:0D"
   bmc:
     address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0
-    credentialsName: control-plane-0-bmc-secret
+    credentialsName: bmc-secret
     disableCertificateVerification: true
   rootDeviceHints:
     deviceName: /dev/vda
@@ -42,7 +42,7 @@ spec:
   bootMACAddress: "0E:C0:EF:20:62:0E"
   bmc:
     address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-1
-    credentialsName: control-plane-1-bmc-secret
+    credentialsName: bmc-secret
     disableCertificateVerification: true
   rootDeviceHints:
     deviceName: /dev/vda
@@ -65,7 +65,7 @@ spec:
   bootMACAddress: "0E:C0:EF:20:62:0F"
   bmc:
     address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-2
-    credentialsName: control-plane-2-bmc-secret
+    credentialsName: bmc-secret
     disableCertificateVerification: true
   rootDeviceHints:
     deviceName: /dev/vda
@@ -88,7 +88,7 @@ spec:
   bootMACAddress: "0E:C0:EF:20:62:10"
   bmc:
     address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-0
-    credentialsName: worker-0-bmc-secret
+    credentialsName: bmc-secret
     disableCertificateVerification: true
   rootDeviceHints:
     deviceName: /dev/vda
@@ -111,7 +111,7 @@ spec:
   bootMACAddress: "0E:C0:EF:20:62:11"
   bmc:
     address: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-1
-    credentialsName: worker-1-bmc-secret
+    credentialsName: bmc-secret
     disableCertificateVerification: true
   rootDeviceHints:
     deviceName: /dev/vda

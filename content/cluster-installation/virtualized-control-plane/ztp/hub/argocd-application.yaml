@@ -1,6 +1,6 @@
 # Draft, not tested. Optional: GitOps ZTP.
 # Argo CD (OpenShift GitOps) syncs the ClusterInstance from Git. Do not store
-# the pull secret and the BMC secrets in Git, create them by hand or with a
+# the pull secret and the BMC secret in Git, create them by hand or with a
 # secret management solution. The Argo CD application controller needs
 # permissions for ClusterInstance in the target namespace, see
 # "Preparing the hub cluster for GitOps ZTP".
