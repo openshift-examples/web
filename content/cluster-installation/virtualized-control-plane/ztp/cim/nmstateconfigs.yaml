@@ -13,7 +13,7 @@ spec:
       macAddress: "0E:C0:EF:20:62:0D"
   config:
     interfaces:
-      # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+      # identifier: mac-address identifies the interface by its MAC address, see KCS 7055875
       - name: enp1s0
         type: ethernet
         state: up
@@ -53,7 +53,7 @@ spec:
       macAddress: "0E:C0:EF:20:62:0E"
   config:
     interfaces:
-      # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+      # identifier: mac-address identifies the interface by its MAC address, see KCS 7055875
       - name: enp1s0
         type: ethernet
         state: up
@@ -93,7 +93,7 @@ spec:
       macAddress: "0E:C0:EF:20:62:0F"
   config:
     interfaces:
-      # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+      # identifier: mac-address identifies the interface by its MAC address, see KCS 7055875
       - name: enp1s0
         type: ethernet
         state: up
@@ -133,7 +133,7 @@ spec:
       macAddress: "0E:C0:EF:20:62:10"
   config:
     interfaces:
-      # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+      # identifier: mac-address identifies the interface by its MAC address, see KCS 7055875
       - name: enp1s0
         type: ethernet
         state: up
@@ -173,7 +173,7 @@ spec:
       macAddress: "0E:C0:EF:20:62:11"
   config:
     interfaces:
-      # RHEL CoreOS names the KubeVirt NIC enp1s0, not eth0
+      # identifier: mac-address identifies the interface by its MAC address, see KCS 7055875
       - name: enp1s0
         type: ethernet
         state: up

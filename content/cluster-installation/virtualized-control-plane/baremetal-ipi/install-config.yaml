@@ -54,7 +54,7 @@ platform:
               type: ethernet
               state: up
               mtu: 1450
-              identifier: mac-address
+              identifier: mac-address # (6)!
               mac-address: 0E:C0:EF:20:62:0D
               ipv4:
                 enabled: true
@@ -233,4 +233,4 @@ platform:
                 table-id: 254
 
 pullSecret: '<your pull secret>'
-sshKey: '<your ssh public key>' # (6)!
+sshKey: '<your ssh public key>' # (7)!
