@@ -312,13 +312,14 @@ with one of these methods:
 |---|---|---|
 |[Agent-based installer](#agent-based-installer)|You, via Redfish virtual media by hand|Tested|
 |[Bare metal IPI](#bare-metal-ipi)|The installer (Ironic on the bootstrap VM)|Tested (v5.0.5)|
-|[Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp)|A hub cluster with RHACM / MCE|tbd|
+|[Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp)|The hub cluster (Ironic on the hub, RHACM)|Draft, not tested|
 
 Each method has its own directory with the configuration files:
 
 * `agent-based/`: `install-config.yaml` and `agent-config.yaml`
 * `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs
-* `ztp/`: tbd
+* `ztp/`: `ClusterInstance` and BMC secrets, hub preparation (`hub/`) and plain central
+  infrastructure management resources (`cim/`)
 
 ## Agent-based installer
 
@@ -668,12 +669,348 @@ Other kernel arguments that help with initramfs network problems:
 
 ## Zero Touch Provisioning (ZTP)
 
-!!! info "tbd"
+!!! warning "Draft, not tested"
 
-    This section is not written yet. The idea: a hub cluster with Red Hat Advanced Cluster
-    Management (RHACM) or the multicluster engine (MCE) installs the cluster from
-    `ClusterInstance` / `BareMetalHost` resources and uses the same KubeVirt Redfish
-    endpoints as BMC addresses.
+    This section is a draft. It is based on the Red Hat documentation and the findings of the
+    other installation methods, but the installation was not tested in the lab yet.
+
+A hub cluster with Red Hat Advanced Cluster Management (RHACM) installs the cluster from a single
+`ClusterInstance` resource. The SiteConfig operator on the hub renders it into the resources of the
+Assisted Installer (central infrastructure management): `ClusterDeployment`, `AgentClusterInstall`,
+`InfraEnv`, one `BareMetalHost` and one `NMStateConfig` per node, plus `ManagedCluster` and
+`KlusterletAddonConfig` to import the new cluster into RHACM.
+
+The Bare Metal Operator (Ironic) on the hub uses the same KubeVirt Redfish endpoints as the
+[bare metal IPI](#bare-metal-ipi) installation: it inserts the discovery ISO of the image service
+as virtual media and powers on the VMs. KubeVirt Redfish imports the ISO into a DataVolume and
+attaches it as CD-ROM. The discovery agents register with the assisted service on the hub, and the
+installation starts as soon as all five hosts are ready.
+
+In the lab, the hosting cluster isar is also the hub: RHACM, central infrastructure management and
+the SiteConfig operator are already installed there. All resources of the cluster, the VMs,
+KubeVirt Redfish and the `ClusterInstance`, live in the namespace `rbohne-vcp1`.
+
+The [Virtualized control planes documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualized_control_planes/index#vcp-installing-cluster)
+calls this method GitOps ZTP: Argo CD syncs the `ClusterInstance` from Git. The `ClusterInstance`
+works the same way with `oc apply`, which is what this section uses. All files are in the directory `ztp/`.
+
+### Prepare the hub cluster
+
+The hub needs:
+
+* RHACM with the SiteConfig operator enabled (component `siteconfig` in the `MultiClusterHub`).
+  The default installation templates `ai-cluster-templates-v1` and `ai-node-templates-v1` are
+  ConfigMaps in the RHACM namespace (here `open-cluster-management`).
+* Central infrastructure management: an `AgentServiceConfig` with storage for the assisted service and
+  RHEL CoreOS images for OpenShift 5.0.
+* The Bare Metal Operator must watch all namespaces (`Provisioning` with `watchAllNamespaces: true`).
+  Otherwise it ignores BareMetalHosts outside of `openshift-machine-api`.
+* A `ClusterImageSet` for the OpenShift version.
+* Network access from the hub to the KubeVirt Redfish route, and from the VMs and the hosting cluster
+  (ISO import) to the routes of the assisted service and the image service on the hub.
+
+Check the hub as cluster-admin:
+
+```shell title="Check the hub"
+oc get multiclusterhub -A
+oc get pods -n open-cluster-management | grep siteconfig
+oc get cm -n open-cluster-management | grep -E 'ai-(cluster|node)-templates'
+oc get agentserviceconfig agent -o jsonpath='{.spec.osImages[*].openshiftVersion}{"\n"}'
+oc get provisioning provisioning-configuration -o jsonpath='{.spec.watchAllNamespaces}{"\n"}'
+oc get clusterimagesets | grep 5.0
+```
+
+Without `spec.osImages`, the assisted service uses the default list of RHEL CoreOS images of the
+installed MCE version.
+
+The BareMetalHost template must skip the certificate verification of the Redfish route, the route
+uses the default ingress certificate. `ClusterInstance` has no field for it, check the template:
+
+```shell
+oc get cm ai-node-templates-v1 -n open-cluster-management -o yaml | grep -i disableCertificateVerification
+```
+
+Enable the SiteConfig operator if the pod is missing:
+
+```shell
+oc patch multiclusterhubs.operator.open-cluster-management.io multiclusterhub \
+  -n open-cluster-management --type json \
+  --patch '[{"op": "add", "path":"/spec/overrides/components/-", "value": {"name":"siteconfig","enabled": true}}]'
+```
+
+Let the Bare Metal Operator watch all namespaces if `watchAllNamespaces` is not `true`:
+
+```shell
+oc patch provisioning provisioning-configuration --type merge \
+  -p '{"spec":{"watchAllNamespaces": true }}'
+```
+
+??? note "New hub cluster"
+
+    Install RHACM, enable the SiteConfig operator and central infrastructure management.
+    Check the channel with
+    `oc get packagemanifest advanced-cluster-management -o jsonpath='{.status.channels[*].name}'`.
+    Without a `Provisioning` resource (`oc get provisioning` returns nothing, for example on a hub
+    installed with platform `none`), create it with `hub/provisioning.yaml`.
+
+    === "hub/rhacm.yaml"
+
+        ```yaml title="hub/rhacm.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/rhacm.yaml"
+        ```
+
+    === "hub/agentserviceconfig.yaml"
+
+        ```yaml title="hub/agentserviceconfig.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/agentserviceconfig.yaml"
+        ```
+
+    === "hub/provisioning.yaml"
+
+        ```yaml title="hub/provisioning.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/provisioning.yaml"
+        ```
+
+    Apply `hub/rhacm.yaml` twice: the `MultiClusterHub` fails until the operator has
+    created its CRD.
+
+    ```shell title="Install RHACM and enable central infrastructure management"
+    oc apply -f hub/rhacm.yaml
+    oc apply -f hub/rhacm.yaml
+    oc apply -f hub/agentserviceconfig.yaml
+    oc apply -f hub/provisioning.yaml
+    ```
+
+#### Permissions in the cluster namespace
+
+The namespace `admin` role of RHACM allows `BareMetalHost`, `InfraEnv`, `AgentClusterInstall`,
+`ClusterDeployment` and `Agent`, but not `ClusterInstance` and `NMStateConfig`. Without
+cluster-admin, a cluster-admin grants both in the namespace `rbohne-vcp1`. Adjust the subject in
+the file.
+
+=== "Download: hub/ztp-namespace-rbac.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}ztp/hub/ztp-namespace-rbac.yaml
+    ```
+
+=== "hub/ztp-namespace-rbac.yaml"
+
+    ```yaml title="hub/ztp-namespace-rbac.yaml"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/ztp-namespace-rbac.yaml"
+    ```
+
+```shell
+oc apply -f ztp-namespace-rbac.yaml
+oc auth can-i create clusterinstances.siteconfig.open-cluster-management.io -n rbohne-vcp1
+```
+
+The SiteConfig operator creates the cluster-scoped `ManagedCluster` with its own service account.
+To skip the import into RHACM, add `ManagedCluster` and `KlusterletAddonConfig` to
+`spec.suppressedManifests` in the `ClusterInstance`.
+
+### Prepare the VMs
+
+The VMs from the [lab environment](#create-the-virtual-machines) must be powered off, without
+virtual media and with empty disks. If another installation method already ran on them, remove the
+cluster first: power off the VMs and eject the ISO, see [Power off and eject the ISO](#power-off-and-eject-the-iso),
+then recreate the VMs and their disks with the chart `ocp-v-vcp-lab`. The provisioning VM is not
+needed for ZTP.
+
+```shell title="Recreate the VMs with empty disks"
+helm uninstall vcp1 --namespace rbohne-vcp1
+oc get vm,dv,pvc -n rbohne-vcp1
+helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
+  --namespace rbohne-vcp1 \
+  -f lab-values.yaml \
+  --set provisioning.enabled=false
+```
+
+Wait until the VMs and DataVolumes are gone before you install the chart again. KubeVirt Redfish
+stays installed. Check that all VMs are powered off and have no ISO inserted:
+
+```shell title="Check power state and virtual media"
+for vm in $( oc get vm -n rbohne-vcp1 -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+  echo $vm;
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm} | jq '{PowerState}'
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.${vm}/VirtualMedia/cdrom0 | jq '{Inserted, Image}'
+done;
+```
+
+### Create the secrets
+
+The default templates create all resources in the namespace with the name of the cluster, so the
+`ClusterInstance` and its secrets go into the namespace `rbohne-vcp1`.
+
+Create the pull secret from [console.redhat.com](https://console.redhat.com/openshift/install/pull-secret):
+
+```shell
+oc create secret generic pull-secret -n rbohne-vcp1 \
+  --type=kubernetes.io/dockerconfigjson \
+  --from-file=.dockerconfigjson=pull-secret.txt
+```
+
+Create one BMC secret per node with the KubeVirt Redfish credentials:
+
+=== "Download: bmc-secrets.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}ztp/bmc-secrets.yaml
+    ```
+
+=== "bmc-secrets.yaml"
+
+    ```yaml title="bmc-secrets.yaml"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/bmc-secrets.yaml"
+    ```
+
+Insert the Redfish password and apply the file:
+
+```shell
+oc apply -f bmc-secrets.yaml
+```
+
+### Create the ClusterInstance
+
+Important settings in `ztp/clusterinstance.yaml`:
+
+* `metadata.namespace` and `spec.clusterName`: must be identical (`rbohne-vcp1`)
+* `clusterImageSetNameRef`: a `ClusterImageSet` of the hub, here `img5.0.5-x86-64-appsub`
+* `templateRefs` and `nodes[].templateRefs`: the default templates in the RHACM namespace
+* `nodes[].bmcAddress`: the same Redfish URLs as in `baremetal-ipi/install-config.yaml`
+* `nodes[].bootMACAddress` and `nodes[].nodeNetwork.interfaces[].macAddress`: the MAC addresses of the VMs
+* `nodes[].nodeNetwork.config`: the NMState configuration with the static IP and the interface name
+  `enp1s0`, the same as `networkConfig` in the bare metal IPI installation
+* `sshPublicKey`: one public key on one line
+* `holdInstallation`: with `true`, the hosts boot the discovery ISO and register, but the
+  installation does not start. Useful for a first test of the Redfish integration.
+
+=== "Download: clusterinstance.yaml"
+
+    ```shell
+    curl -L -O {{ page.canonical_url }}ztp/clusterinstance.yaml
+    ```
+
+=== "clusterinstance.yaml"
+
+    ```yaml title="clusterinstance.yaml"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/clusterinstance.yaml"
+    ```
+
+Insert the SSH public key and apply the file:
+
+```shell
+oc apply -f clusterinstance.yaml
+```
+
+??? note "GitOps: sync the ClusterInstance with Argo CD"
+
+    Store `clusterinstance.yaml` in Git and let OpenShift GitOps sync it. Keep the pull secret and
+    the BMC secrets out of Git. The Argo CD application controller needs permissions for
+    `ClusterInstance` in the target namespace, see
+    [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/edge_computing/ztp-preparing-the-hub-cluster).
+
+    ```yaml title="hub/argocd-application.yaml"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/argocd-application.yaml"
+    ```
+
+### Monitor the ZTP installation
+
+The SiteConfig operator renders and applies the manifests. The condition `RenderedTemplatesApplied`
+must be `True`:
+
+```shell title="Check the rendered manifests"
+oc get clusterinstance rbohne-vcp1 -n rbohne-vcp1 \
+  -o jsonpath='{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.message}{"\n"}{end}'
+oc get clusterinstance rbohne-vcp1 -n rbohne-vcp1 -o jsonpath='{.status.manifestsRendered}' | jq
+```
+
+The image service builds the discovery ISO, Ironic inserts it via Redfish and powers on the VMs:
+
+```shell title="Watch hosts, ISO and agents on the hub"
+oc get preprovisioningimage,bmh -n rbohne-vcp1
+oc get vm,vmi,dv -n rbohne-vcp1 -w
+oc get agent -n rbohne-vcp1 \
+  -o custom-columns='NAME:.metadata.name,HOST:.spec.hostname,ROLE:.spec.role,APPROVED:.spec.approved,STATE:.status.debugInfo.state'
+```
+
+Check the virtual media of a VM via Redfish:
+
+```shell
+curl -sk -u admin:$PASSWORD \
+  https://${REDFISH_HOST}/redfish/v1/Systems/rbohne-vcp1.control-plane-0/VirtualMedia/cdrom0 | jq '{Inserted, Image}'
+```
+
+With `holdInstallation: true`, start the installation as soon as all five agents are approved and
+ready:
+
+```shell
+oc patch clusterinstance rbohne-vcp1 -n rbohne-vcp1 --type merge \
+  -p '{"spec":{"holdInstallation":false}}'
+```
+
+Follow the installation:
+
+```shell title="Installation progress"
+oc get agentclusterinstall rbohne-vcp1 -n rbohne-vcp1 \
+  -o jsonpath='{.status.debugInfo.state}{"\t"}{.status.debugInfo.stateInfo}{"\n"}'
+oc get agentclusterinstall rbohne-vcp1 -n rbohne-vcp1 \
+  -o jsonpath='{.status.debugInfo.eventsURL}{"\n"}'
+oc get managedcluster rbohne-vcp1
+```
+
+The events URL returns the installation events of the assisted service as JSON, `curl -sk <url> | jq`.
+
+Get the kubeconfig and the `kubeadmin` password of the new cluster:
+
+```shell title="Access the new cluster"
+oc extract secret/rbohne-vcp1-admin-kubeconfig -n rbohne-vcp1 --to=- --keys=kubeconfig > kubeconfig-vcp1
+oc extract secret/rbohne-vcp1-admin-password -n rbohne-vcp1 --to=- --keys=password
+KUBECONFIG=kubeconfig-vcp1 oc get nodes,bmh -A
+```
+
+### Remove the ZTP cluster
+
+Deleting the `ClusterInstance` deletes all rendered resources, including the `ManagedCluster`:
+
+```shell
+oc delete clusterinstance rbohne-vcp1 -n rbohne-vcp1
+```
+
+Power off the VMs and eject the virtual media before you use another installation method, see
+[Power off and eject the ISO](#power-off-and-eject-the-iso).
+
+??? quote "Without the SiteConfig operator: plain central infrastructure management"
+
+    These are the resources the default templates render, written by hand. Use them with MCE
+    without RHACM, or to understand what the SiteConfig operator creates. Create the secrets first.
+
+    === "cim/cluster.yaml"
+
+        ```yaml title="cim/cluster.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/cluster.yaml"
+        ```
+
+    === "cim/nmstateconfigs.yaml"
+
+        ```yaml title="cim/nmstateconfigs.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/nmstateconfigs.yaml"
+        ```
+
+    === "cim/baremetalhosts.yaml"
+
+        ```yaml title="cim/baremetalhosts.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/baremetalhosts.yaml"
+        ```
+
+    ```shell title="Apply the CIM resources"
+    oc apply -f cim/cluster.yaml
+    oc apply -f cim/nmstateconfigs.yaml
+    oc apply -f cim/baremetalhosts.yaml
+    ```
+
+    Apply the `NMStateConfig`s before the BareMetalHosts. The image service creates a new discovery
+    ISO whenever a matching `NMStateConfig` changes, already booted hosts must boot again.
 
 ## ToDo
 
@@ -691,4 +1028,5 @@ Open tasks of this lab:
 * [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
 * [ ] Install the same cluster with the agent-based installer and compare it with the bare metal IPI
       installation (BareMetalHosts, Machines, MachineSets, nodes)
-* [ ] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
+* [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section (draft)
+* [ ] Test the ZTP installation with isar as hub and remove the draft warning

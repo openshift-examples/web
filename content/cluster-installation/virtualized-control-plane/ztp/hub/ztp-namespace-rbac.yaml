@@ -1,0 +1,33 @@
+# Draft, not tested.
+# For a shared hub (isar) where the cluster owner is only namespace admin:
+# the aggregated namespace admin role of RHACM allows BareMetalHost, InfraEnv,
+# AgentClusterInstall, ClusterDeployment and Agent, but not ClusterInstance
+# and NMStateConfig. A cluster-admin applies this file.
+# Note: the SiteConfig operator renders cluster-scoped resources (ManagedCluster)
+# with its own service account. Granting ClusterInstance means granting that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vcp-lab-ztp
+rules:
+  - apiGroups: ["siteconfig.open-cluster-management.io"]
+    resources: ["clusterinstances"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["agent-install.openshift.io"]
+    resources: ["nmstateconfigs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vcp-lab-ztp
+  namespace: rbohne-vcp1
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: vcp-lab-ztp
+subjects:
+  # Adjust: the user or service account that creates the ClusterInstance
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: developer

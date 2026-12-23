@@ -1,0 +1,25 @@
+# Draft, not tested. Optional: GitOps ZTP.
+# Argo CD (OpenShift GitOps) syncs the ClusterInstance from Git. Do not store
+# the pull secret and the BMC secrets in Git, create them by hand or with a
+# secret management solution. The Argo CD application controller needs
+# permissions for ClusterInstance in the target namespace, see
+# "Preparing the hub cluster for GitOps ZTP".
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ztp-rbohne-vcp1
+  namespace: openshift-gitops
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rbohne-vcp1
+  source:
+    repoURL: https://github.com/<your org>/<your ztp repo>.git
+    targetRevision: main
+    # Directory with clusterinstance.yaml (and a kustomization.yaml)
+    path: clusters/rbohne-vcp1
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
