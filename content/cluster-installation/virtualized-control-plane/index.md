@@ -33,6 +33,7 @@ Tested with:
 |OpenShift Virt|v5.0.3|
 |OpenShift (cluster installed with bare metal IPI)|v5.0.5|
 |OpenShift (cluster installed with the agent-based installer)|v5.0.5|
+|OpenShift (cluster installed with ZTP, hub: hosting cluster)|v5.0.5|
 
 ## Lab environment
 
@@ -604,7 +605,7 @@ oc get nodes
 oc get machines,machinesets -n openshift-machine-api
 ```
 
-See the [comparison with bare metal IPI](#comparison-bare-metal-ipi-vs-agent-based) for the differences.
+See the [comparison with bare metal IPI](#comparison-bare-metal-ipi-agent-based-and-ztp) for the differences.
 
 ### Eject the ISO and restart the VMs
 
@@ -939,66 +940,60 @@ Other kernel arguments that help with initramfs network problems:
 |DHCP on the wrong NIC|`ip=enp1s0:dhcp`|
 |Static IP|`ip=10.32.98.13::10.32.111.254:255.255.255.0:control-plane-0:enp1s0:none nameserver=10.32.96.1`|
 
-## Comparison: bare metal IPI vs agent-based
-
-The same cluster `rbohne-vcp1` was installed with both methods on the same VMs with the same
-`install-config.yaml` (OpenShift 5.0.5). Afterwards the clusters were compared object by object.
-
-Same in both installations:
-
-* Versions (OpenShift 5.0.5, Kubernetes v1.36.7, RHEL CoreOS 10.2, CRI-O 1.36.9), all cluster
-  operators available, machine config pools master 3/3 and worker 2/2
-* Node names, IPs, MAC addresses, VIPs, `infrastructure.status.platform: BareMetal`, load balancer and
-  DNS records managed by the cluster
-* Network: OVN-Kubernetes with MTU 1350 (NIC 1450), static IP from `networkConfig` in
-  `enp1s0.nmconnection`, `enp1s0` attached to `br-ex`
-* metal3 pods and `Provisioning` resource (`provisioningNetwork: Disabled`), five BareMetalHosts with
-  the KubeVirt Redfish BMC addresses, three master Machines and a worker MachineSet (2/2). Every
-  node has a Machine and every Machine a BareMetalHost.
-* No ControlPlaneMachineSet, only the default MachineHealthCheck
-
-Differences:
-
-|Area|Bare metal IPI|Agent-based|
-|---|---|---|
-|Duration|59 min, bootstrap about 30 min|43 min from power on (plus 6 min ISO download), bootstrap about 20 min|
-|Bootstrap|Bootstrap VM with libvirt on the installer host|No bootstrap VM, the rendezvous host `control-plane-0` bootstraps and joins the cluster last|
-|Who boots the hosts|Ironic on the bootstrap VM via Redfish|You via Redfish (insert ISO, boot override, power on)|
-|BareMetalHost state|`provisioned` (Ironic wrote RHEL CoreOS)|`externally provisioned`, the control plane hosts stayed `registering` for about 16 minutes after the installation|
-|BareMetalHost `rootDeviceHints`|`deviceName: /dev/vda`|none|
-|PreprovisioningImages, HardwareData|one per host|none (no inspection)|
-|Hosts in `kube-system/cluster-config-v1`|BMC, `networkConfig`, `rootDeviceHints`|BMC only|
-|Installer metadata|ConfigMap `openshift-config/openshift-install`, invoker `user`|ConfigMap `openshift-install-manifests`, invoker `agent-installer`|
-|Additional MachineConfigs|none|`50-masters/workers-chrony-configuration`, `50-masters/workers-iscsi-nic-reapply`, `99-assisted-installer-master-ssh`|
-|Kernel arguments, NetworkManager|`ip=dhcp` (the static keyfile wins), additional inactive "Wired Connection" profile|no `ip=` argument, no additional profile|
-|VMI re-creations|several after the bootstrap (machine config rollout, Ironic power actions)|one per node during the installation (reboot after writing the disk), none afterwards|
-|Virtual media after the installation|ejected by Ironic during provisioning|ejected by Ironic when it registers the BareMetalHosts, the running VMs keep the CD-ROM until a restart|
-
-Both methods give you the same day-2 view: you scale the workers with a new BareMetalHost and the
-MachineSet, and Ironic controls the power state of all VMs via KubeVirt Redfish.
-
 ## Zero Touch Provisioning (ZTP)
 
-!!! warning "Draft, not tested"
+Tested with:
 
-    This section is a draft. It is based on the Red Hat documentation and the findings of the
-    other installation methods, but the installation was not tested in the lab yet.
+|Component|Version|
+|---|---|
+|Hub cluster|isar (the hosting cluster) with RHACM, SiteConfig operator and central infrastructure management|
+|OpenShift (cluster installed with ZTP)|v5.0.5 (`ClusterImageSet` `img5.0.5-x86-64-appsub`)|
 
 A hub cluster with Red Hat Advanced Cluster Management (RHACM) installs the cluster from a single
 `ClusterInstance` resource. The SiteConfig operator on the hub renders it into the resources of the
 Assisted Installer (central infrastructure management): `ClusterDeployment`, `AgentClusterInstall`,
-`InfraEnv`, one `BareMetalHost` and one `NMStateConfig` per node, plus `ManagedCluster` and
+and one `InfraEnv`, `BareMetalHost` and `NMStateConfig` per node, plus `ManagedCluster` and
 `KlusterletAddonConfig` to import the new cluster into RHACM.
 
 The Bare Metal Operator (Ironic) on the hub uses the same KubeVirt Redfish endpoints as the
-[bare metal IPI](#bare-metal-ipi) installation: it inserts the discovery ISO of the image service
-as virtual media and powers on the VMs. KubeVirt Redfish downloads the ISO into a PVC and
-attaches it as CD-ROM. The discovery agents register with the assisted service on the hub, and the
-installation starts as soon as all five hosts are ready.
+[bare metal IPI](#bare-metal-ipi) installation. The image service builds one minimal discovery ISO
+per `InfraEnv`, so five ISOs. Ironic on the hub downloads them and serves its own copy from the
+virtual media server of Ironic (`https://<metal3 host IP>:6183/redfish/boot-<node-id>.iso`, the
+metal3 pod runs on the host network of the hub), not from the image service route. Ironic inserts
+this URL as virtual media and powers on the VMs. KubeVirt Redfish copies the ISO with a helper pod
+(`copy-iso-<vm>-...`, no CDI importer) into a PVC, about 10 seconds per ISO, and attaches it as
+CD-ROM.
+
+The VMs boot the discovery ISO twice: first for the Ironic inspection (`ironicInspect: ""`), then
+again for provisioning. In the second boot the discovery agents download the RHEL CoreOS rootfs
+from the image service route of the hub and register with the assisted service. The installation
+starts as soon as all five hosts are ready. Ironic ejects the ISO and sets the boot override to the
+disk before each host reboots from the disk.
 
 In the lab, the hosting cluster isar is also the hub: RHACM, central infrastructure management and
-the SiteConfig operator are already installed there. All resources of the cluster, the VMs,
-KubeVirt Redfish and the `ClusterInstance`, live in the namespace `rbohne-vcp1`.
+the SiteConfig operator are already installed there.
+
+The VMs and KubeVirt Redfish can live in any namespace of the hosting cluster. The
+`ClusterInstance`, its secrets and all resources the SiteConfig operator renders live in the
+namespace named like the cluster: the default templates create the BareMetalHosts, `InfraEnv`s
+and so on in the namespace `spec.clusterName`, even if you put the `ClusterInstance` into another
+namespace. The lab uses two namespaces on isar:
+
+* `rbohne-agent`: the VMs and KubeVirt Redfish. The lab reused the VMs of the earlier tests, which
+  ran in this namespace, created as described in the [lab environment](#lab-environment) with
+  `NAMESPACE=rbohne-agent` (and `namespace: rbohne-agent` in `kubevirt-redfish-values.yaml`). The
+  Redfish route and the system IDs contain this namespace:
+  `redfish-rbohne-agent.apps.isar.coe.muc.redhat.com`, `rbohne-agent.control-plane-0`.
+* `rbohne-vcp1`: the namespace named like the cluster, for the `ClusterInstance`, the pull secret,
+  the BMC secrets and all rendered resources (BareMetalHosts, `InfraEnv`s, agents, ...).
+
+The commands in this section use two variables:
+
+```shell
+export VM_NAMESPACE=rbohne-agent
+export NAMESPACE=rbohne-vcp1
+export REDFISH_HOST=redfish-${VM_NAMESPACE}.apps.isar.coe.muc.redhat.com
+```
 
 The [Virtualized control planes documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualized_control_planes/index#vcp-installing-cluster)
 calls this method GitOps ZTP: Argo CD syncs the `ClusterInstance` from Git. The `ClusterInstance`
@@ -1016,8 +1011,9 @@ The hub needs:
 * The Bare Metal Operator must watch all namespaces (`Provisioning` with `watchAllNamespaces: true`).
   Otherwise it ignores BareMetalHosts outside of `openshift-machine-api`.
 * A `ClusterImageSet` for the OpenShift version.
-* Network access from the hub to the KubeVirt Redfish route, and from the VMs and the hosting cluster
-  (ISO import) to the routes of the assisted service and the image service on the hub.
+* Network access from the hub to the KubeVirt Redfish route, from the hosting cluster (KubeVirt
+  Redfish helper pod) to the Ironic virtual media server on the hub (host network, port 6183), and
+  from the VMs to the routes of the assisted service and the image service on the hub.
 
 Check the hub as cluster-admin:
 
@@ -1172,10 +1168,10 @@ then recreate the VMs and their disks with the chart `ocp-v-vcp-lab`, see also
 [Redeploy the VMs](#redeploy-the-vms). The provisioning VM is not needed for ZTP.
 
 ```shell title="Recreate the VMs with empty disks"
-helm uninstall vcp1 --namespace ${NAMESPACE}
-oc get vm,dv,pvc -n ${NAMESPACE}
+helm uninstall vcp1 --namespace ${VM_NAMESPACE}
+oc get vm,dv,pvc -n ${VM_NAMESPACE}
 helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
-  --namespace ${NAMESPACE} \
+  --namespace ${VM_NAMESPACE} \
   -f lab-values.yaml \
   --set provisioning.enabled=false
 ```
@@ -1184,17 +1180,55 @@ Wait until the VMs and DataVolumes are gone before you install the chart again. 
 stays installed. Check that all VMs are powered off and have no ISO inserted:
 
 ```shell title="Check power state and virtual media"
-for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+for vm in $( oc get vm -n ${VM_NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
   echo $vm;
-  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm} | jq '{PowerState}'
-  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd | jq '{Inserted, Image}'
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${VM_NAMESPACE}.${vm} | jq '{PowerState}'
+  curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${VM_NAMESPACE}.${vm}/VirtualMedia/Cd | jq '{Inserted, Image}'
 done;
 ```
+
+!!! warning "Exclude the VMs from the descheduler of the hosting cluster"
+
+    The descheduler of the hosting cluster isar runs the profile `KubeVirtRelieveAndMigrate` in mode
+    `Automatic`. In the test, it evicted the `virt-launcher` pod of worker-0 during the installation
+    (reason `LowNodeUtilization`). The VM is not live migratable (disks
+    not live migratable, `evictionStrategy: None`), so KubeVirt stopped and started it. worker-0 had
+    already written the disk and booted from it too early. It still joined the cluster, but needed an
+    extra reboot, and the installation left it in a broken state on the hub: the BareMetalHost
+    `worker-0` stayed in state `provisioning` without the `detached` annotation, and the discovery
+    ISO stayed inserted (no eject, no boot override to the disk).
+
+    Exclude the VMs from eviction with the annotation
+    `descheduler.alpha.kubernetes.io/prefer-no-eviction` in `spec.template.metadata.annotations`
+    of the `VirtualMachine`. Only the presence of the annotation counts, not the value, see
+    [Control which VMs the descheduler evicts](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualization/index#virt-enabling-descheduler-evictions).
+
+    ```shell title="Exclude the VMs from the descheduler"
+    for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
+      oc patch vm ${vm} -n ${VM_NAMESPACE} --type merge \
+        -p '{"spec":{"template":{"metadata":{"annotations":{"descheduler.alpha.kubernetes.io/prefer-no-eviction":"true"}}}}}'
+    done;
+    ```
+
+    On isar, the annotation propagated to the running `virt-launcher` pods immediately. The VMs got
+    no `RestartRequired` condition and needed no restart. Check the `virt-launcher` pods:
+
+    ```shell
+    oc get pod -n ${VM_NAMESPACE} -l kubevirt.io=virt-launcher \
+      -o custom-columns='POD:.metadata.name,NOEVICT:.metadata.annotations.descheduler\.alpha\.kubernetes\.io/prefer-no-eviction'
+    ```
+
+    Every running VM shows `true` in the column `NOEVICT`.
+
+    Patch the VMs again after every `helm upgrade` that recreates them. From version 0.1.1 the
+    chart `ocp-v-vcp-lab` sets the annotation itself (`descheduler.preferNoEviction: true`, default),
+    see [openshift-examples/charts#2](https://github.com/openshift-examples/charts/pull/2).
 
 ### Create the secrets
 
 The default templates create all resources in the namespace with the name of the cluster, so the
-`ClusterInstance` and its secrets go into the namespace `rbohne-vcp1`.
+`ClusterInstance` and its secrets go into the namespace `rbohne-vcp1` (`${NAMESPACE}`), not into
+the namespace of the VMs.
 
 Create the pull secret from [console.redhat.com](https://console.redhat.com/openshift/install/pull-secret):
 
@@ -1228,7 +1262,7 @@ shared secret, and the remaining BareMetalHosts report `registration error`
 (`BMC CredentialsName secret doesn't exist`), see
 [OCPBUGS-39027](https://redhat.atlassian.net/browse/OCPBUGS-39027) and the KCS
 [7150412](https://access.redhat.com/kb/7150412). `bmcCredentialsName` in
-`clusterinstance.yaml` references `<node>-bmc-secret`.
+`clusterinstance.yaml` references `bmc-secret-<node>`.
 
 === "bmc-secrets.yaml"
 
@@ -1242,7 +1276,7 @@ shared secret, and the remaining BareMetalHosts report `registration error`
     curl -L -O {{ page.canonical_url }}ztp/bmc-secrets.yaml
     ```
 
-Insert the Redfish password and apply the file:
+Replace `<redfish password>` with the Redfish password and apply the file:
 
 ```shell
 oc apply -f bmc-secrets.yaml
@@ -1268,7 +1302,7 @@ settings, the node settings are shown on the first node.
 
 === "clusterinstance.yaml"
 
-    ```yaml title="clusterinstance.yaml" hl_lines="9 11 13 17 20 41 47 50 58-59 65"
+    ```yaml title="clusterinstance.yaml" hl_lines="9 11 13 17 20 41 47 50 53 59-60 66"
     --8<-- "content/cluster-installation/virtualized-control-plane/ztp/clusterinstance.yaml"
     ```
 
@@ -1280,13 +1314,20 @@ settings, the node settings are shown on the first node.
        does not start. Useful for a first test of the Redfish integration.
     5. Exactly **one** public key on one line, see the warning in [Bare metal IPI](#bare-metal-ipi).
     6. The default templates in the RHACM namespace, the same for `nodes[].templateRefs`.
-    7. The same Redfish URLs as in `baremetal-ipi/install-config.yaml`.
+    7. The Redfish URL of the VM: route of KubeVirt Redfish and system ID `<namespace>.<vm>`, both
+       with the namespace of the VMs (`rbohne-agent`), not the namespace of the `ClusterInstance`.
+       `bmcCredentialsName` references the BMC secret of the node, `bmc-secret-<node>`.
     8. The MAC address of the VM.
-    9. The MAC address of the VM, the same as `bootMACAddress`.
-    10. The NMState configuration with the static IP, the same as `networkConfig` in the
+    9. Ironic inspection when the BareMetalHost registers. The default template writes the value
+       into the annotation `inspect.metal3.io` of the BareMetalHost: empty (`""`) means inspection
+       enabled, `disabled` skips it. The tested installation ran with `""`: the inspection boots
+       the discovery ISO an extra time and took about 10 minutes. `disabled` probably saves this
+       time, not tested.
+    10. The MAC address of the VM, the same as `bootMACAddress`.
+    11. The NMState configuration with the static IP, the same as `networkConfig` in the
         bare metal IPI installation. It works with the static network configuration of the
         assisted installer as well.
-    11. With `identifier: mac-address`, NMState identifies the interface by
+    12. With `identifier: mac-address`, NMState identifies the interface by
         its `mac-address`, not by its name anymore. `name` is only the name of the
         connection profile. See the KCS
         [7055875](https://access.redhat.com/kb/7055875).
@@ -1337,7 +1378,7 @@ The image service builds the discovery ISO, Ironic inserts it via Redfish and po
 
 ```shell title="Watch hosts, ISO and agents on the hub"
 oc get preprovisioningimage,bmh -n ${NAMESPACE}
-oc get vm,vmi,pvc -n ${NAMESPACE} -w
+oc get vm,vmi,pvc -n ${VM_NAMESPACE} -w
 oc get agent -n ${NAMESPACE} \
   -o custom-columns='NAME:.metadata.name,HOST:.spec.hostname,ROLE:.spec.role,APPROVED:.spec.approved,STATE:.status.debugInfo.state'
 ```
@@ -1346,11 +1387,12 @@ Check the virtual media of a VM via Redfish:
 
 ```shell
 curl -sk -u admin:$PASSWORD \
-  https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.control-plane-0/VirtualMedia/Cd | jq '{Inserted, Image}'
+  https://${REDFISH_HOST}/redfish/v1/Systems/${VM_NAMESPACE}.control-plane-0/VirtualMedia/Cd | jq '{Inserted, Image}'
 ```
 
-With `holdInstallation: true`, start the installation as soon as all five agents are approved and
-ready:
+With `holdInstallation: false`, the installation starts automatically as soon as all five hosts
+are ready, that is what the test used. With `holdInstallation: true`, start the installation as soon
+as all five agents are approved and ready (not tested yet):
 
 ```shell
 oc patch clusterinstance rbohne-vcp1 -n ${NAMESPACE} --type merge \
@@ -1369,12 +1411,69 @@ oc get managedcluster rbohne-vcp1
 
 The events URL returns the installation events of the assisted service as JSON, `curl -sk <url> | jq`.
 
+The RHACM console shows the same progress under **Infrastructure** > **Clusters** > `rbohne-vcp1`.
+The assisted installer picks one control plane node as bootstrap node (here `control-plane-2`):
+
+![RHACM console: rbohne-vcp1 installing, all five hosts in state Installing](ztp/rhacm-cluster-installing.png){ data-title="Installation in progress: all hosts are installing, control-plane-2 is the bootstrap node" }
+
+The other two control plane nodes finish first, the bootstrap node and the workers follow:
+
+![RHACM console: control-plane-0 and control-plane-1 installed, the rest still installing](ztp/rhacm-cluster-installing-control-planes-installed.png){ data-title="control-plane-0 and control-plane-1 installed, bootstrap node and workers still installing" }
+
+In the test, the installation itself (`installing` to `installed`) took 27 minutes, the bootstrap
+on control-plane-2 about 19 minutes. From the `oc apply` of the `ClusterInstance` to the installed
+cluster it took 48 minutes, 19 minutes of them for discovery including the Ironic inspection:
+
+![RHACM console: rbohne-vcp1 installed, web console URL and kubeadmin credentials](ztp/rhacm-cluster-installed.png){ data-title="Installation completed: all five hosts installed, web console URL and kubeadmin credentials" }
+
 Get the kubeconfig and the `kubeadmin` password of the new cluster:
 
 ```shell title="Access the new cluster"
 oc extract secret/rbohne-vcp1-admin-kubeconfig -n ${NAMESPACE} --to=- --keys=kubeconfig > kubeconfig-vcp1
 oc extract secret/rbohne-vcp1-admin-password -n ${NAMESPACE} --to=- --keys=password
 KUBECONFIG=kubeconfig-vcp1 oc get nodes,bmh -A
+```
+
+RHACM imported the new cluster about 30 seconds after the installation: the `ManagedCluster`
+`rbohne-vcp1` has the label `vcp-lab=true` from `extraLabels`, the policy and observability addons
+are available. After the installation, the `AgentClusterInstall` stays in state `adding-hosts`
+("Cluster is installed"), the normal day-2 state.
+
+??? tip "Discovery ISO still inserted after the installation"
+
+    Check on the hub that all BareMetalHosts are `provisioned` and that no VM still has a boot ISO:
+
+    ```shell title="Check BareMetalHosts and boot ISOs"
+    oc get bmh -n ${NAMESPACE}
+    oc get pvc -n ${VM_NAMESPACE} | grep bootiso
+    curl -sk -u admin:$PASSWORD \
+      https://${REDFISH_HOST}/redfish/v1/Systems/${VM_NAMESPACE}.worker-0/VirtualMedia/Cd | jq '{Inserted, Image}'
+    ```
+
+    If a host was interrupted during the installation (see the descheduler warning in
+    [Prepare the VMs](#prepare-the-vms)), its ISO stays inserted. Eject it via Redfish:
+
+    ```shell title="Eject the ISO of worker-0"
+    curl -k -X POST -u admin:$PASSWORD \
+      -H "Content-Type: application/json" \
+      -d '{}' \
+      https://${REDFISH_HOST}/redfish/v1/Systems/${VM_NAMESPACE}.worker-0/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
+    ```
+
+    The running VM keeps the CD-ROM until its next restart, see
+    [Eject the ISO and restart the VMs](#eject-the-iso-and-restart-the-vms).
+
+### Day 2: BareMetalHosts are managed on the hub
+
+The hub keeps the BMC credentials. In the new cluster, the BareMetalHosts in
+`openshift-machine-api` are `externallyProvisioned`, in state `unmanaged` and have an empty BMC
+address, so Ironic in the cluster cannot power the VMs on or off. The Machines and the worker
+MachineSet exist as usual. To add a node, add it to the `ClusterInstance` on the hub, the hub
+BareMetalHosts are `provisioned` and `detached`.
+
+```shell title="BareMetalHosts in the new cluster"
+KUBECONFIG=kubeconfig-vcp1 oc get bmh -n openshift-machine-api \
+  -o custom-columns='NAME:.metadata.name,STATE:.status.provisioning.state,BMC:.spec.bmc.address'
 ```
 
 ### Remove the ZTP cluster
@@ -1430,15 +1529,65 @@ Power off the VMs and eject the virtual media before you use another installatio
 
 ### Open questions
 
-To be answered by the test:
+Answered by the test:
 
-* Does the CDI-based ISO download of KubeVirt Redfish trust the certificate of the image service
-  route on the hub (default ingress certificate)?
-* Hub: isar (shared hub, a cluster-admin grants `ClusterInstance` and `NMStateConfig` in the namespace,
-  import into the RHACM of isar or `suppressedManifests`) or a dedicated hub cluster in VMs?
-* Minimal discovery ISO (default, the VMs download the rootfs from the image service route) or full ISO?
+* **ISO download and certificates:** KubeVirt Redfish never gets the image service URL. Ironic on
+  the hub serves the discovery ISO from its virtual media server (`https://<metal3 host IP>:6183`).
+  The KubeVirt Redfish helper pod (no CDI importer) downloaded it with `allowInsecureTLS=false`.
+  The question about the certificate of the image service route does not apply.
+* **Hub:** isar as hub worked. The cluster was imported into the RHACM of isar.
+* **Discovery ISO:** the default minimal ISO works (131.7 MB). The hosts download the rootfs from
+  the image service route of the hub.
+
+Still open:
+
 * Is `holdInstallation: false` accepted as a change of an existing `ClusterInstance`, or must the
-  `AgentClusterInstall` be patched?
+  `AgentClusterInstall` be patched? The test ran with `holdInstallation: false` from the start.
+
+## Comparison: bare metal IPI, agent-based and ZTP
+
+The same cluster `rbohne-vcp1` was installed with all three methods on the same VMs with the same
+network configuration (OpenShift 5.0.5). Afterwards the clusters were compared object by object.
+The ZTP installation ran with the default templates of RHACM on the hub isar.
+
+Same in all installations:
+
+* Versions (OpenShift 5.0.5, Kubernetes v1.36.7, RHEL CoreOS 10.2, CRI-O 1.36.9), all cluster
+  operators available, machine config pools master 3/3 and worker 2/2
+* Node names, IPs, MAC addresses, VIPs, `infrastructure.status.platform: BareMetal`, load balancer and
+  DNS records managed by the cluster
+* Network: OVN-Kubernetes with MTU 1350 (NIC 1450), static IP from the NMState configuration in
+  `enp1s0.nmconnection`, `enp1s0` attached to `br-ex`
+* metal3 pods and `Provisioning` resource (`provisioningNetwork: Disabled`), five BareMetalHosts,
+  three master Machines and a worker MachineSet (2/2). Every node has a Machine and every Machine a
+  BareMetalHost. Only the BareMetalHosts of bare metal IPI and agent-based have the KubeVirt
+  Redfish BMC addresses, see "Bare metal node management (day 2)" below.
+* No ControlPlaneMachineSet, only the default MachineHealthCheck
+
+Differences:
+
+|Area|Bare metal IPI|Agent-based|ZTP|
+|---|---|---|---|
+|Duration|59 min, bootstrap about 30 min|43 min from power on (plus 6 min ISO download), bootstrap about 20 min|48 min from `oc apply` of the `ClusterInstance`, 45 min from power on: discovery and inspection 19 min, installation 27 min, bootstrap about 19 min|
+|Bootstrap|Bootstrap VM with libvirt on the installer host|No bootstrap VM, the rendezvous host `control-plane-0` bootstraps and joins the cluster last|No bootstrap VM, the assisted service picks a control plane host as bootstrap host (here `control-plane-2`), it joins the cluster last|
+|Who boots the hosts|Ironic on the bootstrap VM via Redfish|You via Redfish (insert ISO, boot override, power on)|Ironic on the hub via Redfish, the ISO comes from the virtual media server of Ironic on the hub|
+|BareMetalHost state|`provisioned` (Ironic wrote RHEL CoreOS)|`externally provisioned`, the control plane hosts stayed `registering` for about 16 minutes after the installation|`unmanaged` without BMC address in the cluster. On the hub `provisioned` and `detached`.|
+|BareMetalHost `rootDeviceHints`|`deviceName: /dev/vda`|none|none in the cluster, `deviceName: /dev/vda` on the hub|
+|PreprovisioningImages, HardwareData|one per host|none (no inspection)|none in the cluster, the hardware details come from the agent inventory. Ironic on the hub inspects the hosts with the discovery ISO.|
+|Hosts in `kube-system/cluster-config-v1`|BMC, `networkConfig`, `rootDeviceHints`|BMC only|MAC address, boot mode and role, empty BMC|
+|Installer metadata|ConfigMap `openshift-config/openshift-install`, invoker `user`|ConfigMap `openshift-install-manifests`, invoker `agent-installer`|ConfigMap `openshift-install-manifests`, invoker `assisted-installer-operator`|
+|Additional MachineConfigs|none|`50-masters/workers-chrony-configuration`, `50-masters/workers-iscsi-nic-reapply`, `99-assisted-installer-master-ssh`|the same as agent-based|
+|Kernel arguments, NetworkManager|`ip=dhcp` (the static keyfile wins), additional inactive "Wired Connection" profile|no `ip=` argument, no additional profile|no `ip=` argument, no additional profile|
+|VMI re-creations|several after the bootstrap (machine config rollout, Ironic power actions)|one per node during the installation (reboot after writing the disk), none afterwards|three per node during the installation (first boot of the ISO, second boot for inspection, reboot after writing the disk), none afterwards. In the test control-plane-2 had one extra power cycle and worker-0 two extra restarts, see the [descheduler warning](#prepare-the-vms)|
+|Virtual media after the installation|ejected by Ironic during provisioning|ejected by Ironic when it registers the BareMetalHosts, the running VMs keep the CD-ROM until a restart|ejected by Ironic on the hub before the reboot after writing the disk, boot override to the disk|
+|Bare metal node management (day 2)|The BareMetalHosts live in the cluster with the KubeVirt Redfish BMC addresses, Ironic of the cluster controls the power state. Scale with a new BareMetalHost and the MachineSet.|The same as bare metal IPI|The BareMetalHosts with the BMC addresses and credentials live on the hub (namespace `rbohne-vcp1`). In the cluster they are `externallyProvisioned` and `unmanaged` with an empty BMC address, the cluster cannot control the power state of its own VMs. Add nodes through the `ClusterInstance` on the hub, see [Day 2](#day-2-baremetalhosts-are-managed-on-the-hub).|
+|Fleet management|none|none|imported into the RHACM of the hub about 30 seconds after the installation, policy and observability addons available|
+
+Bare metal IPI and agent-based give you the same day-2 view: you scale the workers with a new
+BareMetalHost and the MachineSet, and Ironic in the cluster controls the power state of its VMs via
+KubeVirt Redfish. With ZTP, the hub keeps the BMC addresses and credentials. The BareMetalHosts in
+the cluster have no BMC address, so Ironic in the cluster cannot power the VMs on or off. Bare
+metal node management happens on the hub.
 
 ## ToDo
 
@@ -1446,7 +1595,7 @@ Open tasks of this lab:
 
 * [x] Bare metal IPI installation tested with OpenShift v5.0.5
 * [x] Agent-based installation tested with OpenShift v5.0.5
-* [x] [Comparison](#comparison-bare-metal-ipi-vs-agent-based) of the bare metal IPI and the agent-based
+* [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) of the bare metal IPI and the agent-based
       installation (BareMetalHosts, Machines, MachineSets, nodes)
 * [ ] File the issue: `virtproxyd` is missing in the provisioner node preparation,
       see [issue draft](issue-drafts/virtproxyd.md) and [Requirements for the installer host](#requirements-for-the-installer-host)
@@ -1469,7 +1618,12 @@ Open tasks of this lab:
 * [ ] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
       so that the Helm charts `ocp-v-redfish` and `ocp-v-vcp-lab` are published
 * [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
-* [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section (draft)
-* [ ] Decide the ZTP hub: isar (shared hub) or a dedicated hub cluster
+* [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
+* [x] Decide the ZTP hub: isar (the hosting cluster) is the hub
 * [ ] Get the ZTP permissions in the namespace (`hub/ztp-namespace-rbac.yaml`) from a cluster-admin of the hub
-* [ ] Test the ZTP installation, answer the [open questions](#open-questions) and remove the draft warning
+* [x] Test the ZTP installation with OpenShift v5.0.5 and remove the draft warning
+* [ ] Test `holdInstallation: true` and the change to `false`, see [open questions](#open-questions)
+* [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) extended with the ZTP installation
+* [ ] Merge [openshift-examples/charts#2](https://github.com/openshift-examples/charts/pull/2):
+      the chart `ocp-v-vcp-lab` 0.1.1 excludes the VMs from the descheduler
+      (`descheduler.preferNoEviction: true`, default)

@@ -1,7 +1,7 @@
-# Draft, not tested.
 # ClusterInstance (SiteConfig operator) for the example cluster rbohne-vcp1.
 # The default templates create all resources in the namespace .spec.clusterName,
 # so metadata.namespace must be equal to clusterName.
+# The VMs and KubeVirt Redfish run in the namespace rbohne-agent (bmcAddress).
 apiVersion: siteconfig.open-cluster-management.io/v1alpha1
 kind: ClusterInstance
 metadata:
@@ -44,25 +44,26 @@ spec:
   nodes:
     - hostName: control-plane-0
       role: master
-      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-0 # (7)!
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-agent.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-agent.control-plane-0 # (7)!
       bmcCredentialsName:
-        name: control-plane-0-bmc-secret
+        name: bmc-secret-control-plane-0
       bootMACAddress: "0E:C0:EF:20:62:0D" # (8)!
       bootMode: UEFI
       automatedCleaningMode: disabled
+      ironicInspect: "" # (9)!
       rootDeviceHints:
         deviceName: /dev/vda
       nodeNetwork:
         interfaces:
           - name: enp1s0
-            macAddress: "0E:C0:EF:20:62:0D" # (9)!
-        config: # (10)!
+            macAddress: "0E:C0:EF:20:62:0D" # (10)!
+        config: # (11)!
           interfaces:
             - name: enp1s0
               type: ethernet
               state: up
               mtu: 1450
-              identifier: mac-address # (11)!
+              identifier: mac-address # (12)!
               mac-address: "0E:C0:EF:20:62:0D"
               ipv4:
                 enabled: true
@@ -88,12 +89,13 @@ spec:
           namespace: open-cluster-management
     - hostName: control-plane-1
       role: master
-      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-1
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-agent.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-agent.control-plane-1
       bmcCredentialsName:
-        name: control-plane-1-bmc-secret
+        name: bmc-secret-control-plane-1
       bootMACAddress: "0E:C0:EF:20:62:0E"
       bootMode: UEFI
       automatedCleaningMode: disabled
+      ironicInspect: ""
       rootDeviceHints:
         deviceName: /dev/vda
       nodeNetwork:
@@ -132,12 +134,13 @@ spec:
           namespace: open-cluster-management
     - hostName: control-plane-2
       role: master
-      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.control-plane-2
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-agent.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-agent.control-plane-2
       bmcCredentialsName:
-        name: control-plane-2-bmc-secret
+        name: bmc-secret-control-plane-2
       bootMACAddress: "0E:C0:EF:20:62:0F"
       bootMode: UEFI
       automatedCleaningMode: disabled
+      ironicInspect: ""
       rootDeviceHints:
         deviceName: /dev/vda
       nodeNetwork:
@@ -176,12 +179,13 @@ spec:
           namespace: open-cluster-management
     - hostName: worker-0
       role: worker
-      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-0
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-agent.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-agent.worker-0
       bmcCredentialsName:
-        name: worker-0-bmc-secret
+        name: bmc-secret-worker-0
       bootMACAddress: "0E:C0:EF:20:62:10"
       bootMode: UEFI
       automatedCleaningMode: disabled
+      ironicInspect: ""
       rootDeviceHints:
         deviceName: /dev/vda
       nodeNetwork:
@@ -220,12 +224,13 @@ spec:
           namespace: open-cluster-management
     - hostName: worker-1
       role: worker
-      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-vcp1.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-vcp1.worker-1
+      bmcAddress: redfish-virtualmedia+https://redfish-rbohne-agent.apps.isar.coe.muc.redhat.com/redfish/v1/Systems/rbohne-agent.worker-1
       bmcCredentialsName:
-        name: worker-1-bmc-secret
+        name: bmc-secret-worker-1
       bootMACAddress: "0E:C0:EF:20:62:11"
       bootMode: UEFI
       automatedCleaningMode: disabled
+      ironicInspect: ""
       rootDeviceHints:
         deviceName: /dev/vda
       nodeNetwork:
