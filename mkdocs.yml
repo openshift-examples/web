@@ -141,12 +141,17 @@ extra_css:
 nav:
   - Cluster installation:
       - cluster-installation/index.md
+      - Hosted Control Plane:
+          - cluster-installation/hosted-control-plane/index.md
+          - KubeVirt Networking: cluster-installation/hosted-control-plane/kubevirt-networking.md
+          - Tenant Network: cluster-installation/hosted-control-plane/tenant-network/index.md
+          - Proxy: cluster-installation/hosted-control-plane/proxy/index.md
+      - Virtualized control planes: cluster-installation/virtualized-control-plane/index.md
       - Disconnected:
           - cluster-installation/disconnected/index.md
           - "Cluster Installation": cluster-installation/disconnected/installation.md
           - "Operator Installation": cluster-installation/disconnected/operators.md
       - SNO on OCP-V: cluster-installation/sno-on-ocpv/index.md
-      - Virtualized control planes: cluster-installation/virtualized-control-plane/index.md
       - Agent-based (proxy): cluster-installation/agent-base-proxy/index.md
       - VMware/vSphere:
           - cluster-installation/vmware/index.md
@@ -154,11 +159,6 @@ nav:
           - "IPI & Proxy": cluster-installation/vmware/ipi-proxy.md
           - "MachineSet & UPI": cluster-configuration/MachineSets/VMware-UPI/index.md
           - "Agent-based non-integrated": cluster-installation/vmware/agent-base-non-integrated/index.md
-      - Hosted Control Plane:
-          - cluster-installation/hosted-control-plane/index.md
-          - KubeVirt Networking: cluster-installation/hosted-control-plane/kubevirt-networking.md
-          - Tenant Network: cluster-installation/hosted-control-plane/tenant-network/index.md
-          - Proxy: cluster-installation/hosted-control-plane/proxy/index.md
       - STACKIT:
           - cluster-installation/stackit/index.md
       - Nvidia GPU:
