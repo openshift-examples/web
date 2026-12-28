@@ -424,7 +424,8 @@ another namespace than `rbohne-vcp1`.
     `install-config.yaml` (warning `hosts from install-config.yaml are ignored`). The BMC data is
     lost, and the new cluster gets no BareMetalHosts with BMC credentials. Keep name, role,
     MAC address, root device hints, `networkConfig` and `bmc` in `install-config.yaml`
-    `platform.baremetal.hosts`.
+    `platform.baremetal.hosts`. The documentation does not mention this, doc bug
+    [OCPBUGS-161963](https://redhat.atlassian.net/browse/OCPBUGS-161963).
 
 Without access to the public NTP pool (disconnected lab), add your NTP servers to `agent-config.yaml`,
 otherwise the host validation `NTP synchronized` fails:
