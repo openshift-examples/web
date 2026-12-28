@@ -8,7 +8,7 @@ tags: ['cnv', 'kubevirt','ocp-v','v5.0','bmc','redfish','kubevirt-redfish','agen
 
 This page shows how to run the nodes of an OpenShift cluster as virtual machines
 on another OpenShift cluster with OpenShift Virtualization (the hosting cluster).
-[KubeVirt Redfish](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualized_control_planes/vcp-preparing-environment#proc_virt-installing-kubevirt-redfish_vcp-preparing-environment)
+[KubeVirt Redfish](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-proc_virt_installing_kubevirt_redfish_vcp_prepare_environment)
 runs on the hosting cluster and exposes a Redfish API for the VMs. You can then
 manage the VMs like bare metal hosts (attach virtual media, power them on and off)
 and install the cluster with the agent-based installer, bare metal IPI or
@@ -22,7 +22,7 @@ Zero Touch Provisioning.
 
     For a production ready setup, follow the official Red Hat documentation:
 
-    * [Virtualized control planes](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualized_control_planes/index)
+    * [Virtualized control planes](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-vcp_understand_intro_vcp_understand)
     * [Deploying Highly Available Virtualized Control Planes on OpenShift Virtualization Cluster](https://access.redhat.com/kb/7137208)
 
 Tested with:
@@ -739,7 +739,7 @@ Prepare it as described in
 
 !!! warning "Missing in the virtualized control planes documentation"
 
-    The [Virtualized control planes](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualized_control_planes/index)
+    The [Virtualized control planes](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-vcp_understand_intro_vcp_understand)
     documentation does not mention the provisioner node requirement for bare metal IPI,
     see [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238).
 
@@ -999,7 +999,7 @@ export NAMESPACE=rbohne-vcp1
 export REDFISH_HOST=redfish-${VM_NAMESPACE}.apps.isar.coe.muc.redhat.com
 ```
 
-The [Virtualized control planes documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualized_control_planes/index#vcp-installing-cluster)
+The [Virtualized control planes documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-proc_virt_installing_vcp_ztp_vcp_deploy)
 calls this method GitOps ZTP: Argo CD syncs the `ClusterInstance` from Git. The `ClusterInstance`
 works the same way with `oc apply`, which is what this section uses. All files are in the directory `ztp/`.
 
@@ -1205,7 +1205,7 @@ done;
     Exclude the VMs from eviction with the annotation
     `descheduler.alpha.kubernetes.io/prefer-no-eviction` in `spec.template.metadata.annotations`
     of the `VirtualMachine`. Only the presence of the annotation counts, not the value, see
-    [Control which VMs the descheduler evicts](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualization/index#virt-enabling-descheduler-evictions).
+    [Control which VMs the descheduler evicts](https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0/optimize-virt_configuring_descheduler_evictions).
 
     ```shell title="Exclude the VMs from the descheduler"
     for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
@@ -1353,7 +1353,7 @@ oc apply -f clusterinstance.yaml
     Store `clusterinstance.yaml` in Git and let OpenShift GitOps sync it. Keep the pull secret and
     the BMC secrets out of Git. The Argo CD application controller needs permissions for
     `ClusterInstance` in the target namespace, see
-    [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/edge_computing/ztp-preparing-the-hub-cluster).
+    [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/deploy-ztp_preparing_the_hub_cluster_for_ztp).
 
     === "hub/argocd-application.yaml"
 

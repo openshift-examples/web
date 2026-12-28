@@ -19,16 +19,32 @@ Docs: static network (NMState) examples use the interface name `eth0` without
 
 ## Affected
 
-OpenShift Container Platform 5.0 documentation, NMState examples with `name: eth0`:
+OpenShift Container Platform 5.0 documentation, NMState examples that identify the interface
+only by `name` (for example `name: eth0`):
 
 - Installing on bare metal, 3.3.15 Configuring the install-config.yaml file, `hosts[].networkConfig`,
   for example 3.3.15.13 Configuring host network interfaces for subnets
-  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/installing_on_bare_metal/index#ipi-install-configuring-host-network-interfaces-for-subnets_ipi-install-installation-workflow))
+  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-ipi_install_configuring_host_network_interfaces_for_subnets_install_a_bare_metal_ipi_cluster))
 - Installing an on-premise cluster with the Agent-based Installer, 1.5.3 Static networking,
   sample `nmstateconfig.yaml`
-  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/installing_an_on-premise_cluster_with_the_agent-based_installer/index#installation-requirements-platform-none_preparing-to-install-with-agent-based-installer))
+  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-agent_install_networking_static_prepare_to_install_with_agent_based_installer))
 - Nodes, 6.4.1 Add one or more nodes using a configuration file, example `nodes-config.yaml`
-  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/nodes/index#adding-node-iso-yaml_adding-node-iso))
+  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/administer-adding_node_iso_yaml_2))
+- Install a virtualized control plane cluster, Deploying a virtualized control plane with
+  the Agent-based installer, example `install-config.yaml`, `platform.baremetal.hosts[].networkConfig`
+  ([link](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-proc_virt_installing_vcp_abi_vcp_deploy)):
+
+    ```yaml title="install-config.yaml, host master-0"
+          networkConfig:
+            interfaces:
+              - name: enp1s0
+                mac-address: 52:54:00:00:00:01
+                type: ethernet
+                state: up
+    ```
+
+    The worker hosts use `name: ens1f0` the same way. The `agent-config.yaml` example of this
+    page has no `networkConfig`.
 
 Some examples set `mac-address`, but none sets `identifier: mac-address`.
 
