@@ -1540,23 +1540,6 @@ Power off the VMs and eject the virtual media before you use another installatio
     Apply the `NMStateConfig`s before the BareMetalHosts. The image service creates a new discovery
     ISO whenever a matching `NMStateConfig` changes, already booted hosts must boot again.
 
-### Open questions
-
-Answered by the test:
-
-* **ISO download and certificates:** KubeVirt Redfish never gets the image service URL. Ironic on
-  the hub serves the discovery ISO from its virtual media server (`https://<metal3 host IP>:6183`).
-  The KubeVirt Redfish helper pod (no CDI importer) downloaded it with `allowInsecureTLS=false`.
-  The question about the certificate of the image service route does not apply.
-* **Hub:** isar as hub worked. The cluster was imported into the RHACM of isar.
-* **Discovery ISO:** the default minimal ISO works (131.7 MB). The hosts download the rootfs from
-  the image service route of the hub.
-
-Still open:
-
-* Is `holdInstallation: false` accepted as a change of an existing `ClusterInstance`, or must the
-  `AgentClusterInstall` be patched? The test ran with `holdInstallation: false` from the start.
-
 ## Comparison: bare metal IPI, agent-based and ZTP
 
 The same cluster `rbohne-vcp1` was installed with all three methods on the same VMs with the same
@@ -1601,22 +1584,3 @@ BareMetalHost and the MachineSet, and Ironic in the cluster controls the power s
 KubeVirt Redfish. With ZTP, the hub keeps the BMC addresses and credentials. The BareMetalHosts in
 the cluster have no BMC address, so Ironic in the cluster cannot power the VMs on or off. Bare
 metal node management happens on the hub.
-
-## ToDo
-
-Open tasks of this lab:
-
-* [x] Bare metal IPI installation tested with OpenShift v5.0.5
-* [x] Agent-based installation tested with OpenShift v5.0.5
-* [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) of the bare metal IPI and the agent-based
-      installation (BareMetalHosts, Machines, MachineSets, nodes)
-* [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
-* [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
-* [x] Decide the ZTP hub: isar (the hosting cluster) is the hub
-* [ ] Get the ZTP permissions in the namespace (`hub/ztp-namespace-rbac.yaml`) from a cluster-admin of the hub
-* [x] Test the ZTP installation with OpenShift v5.0.5 and remove the draft warning
-* [ ] Test `holdInstallation: true` and the change to `false`, see [open questions](#open-questions)
-* [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) extended with the ZTP installation
-* [ ] Merge [openshift-examples/charts#2](https://github.com/openshift-examples/charts/pull/2):
-      the chart `ocp-v-vcp-lab` 0.1.1 excludes the VMs from the descheduler
-      (`descheduler.preferNoEviction: true`, default)
