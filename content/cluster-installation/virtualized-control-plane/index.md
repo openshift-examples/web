@@ -398,8 +398,7 @@ configuration files:
 * `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs, used by bare metal IPI
   **and** the agent-based installer
 * `agent-based/`: `agent-config.yaml` with the rendezvous IP
-* `ztp/`: `ClusterInstance`, pull secret and BMC secrets, hub preparation (`hub/`) and plain central
-  infrastructure management resources (`cim/`)
+* `ztp/`: `ClusterInstance`, BMC secrets and the default installation templates of the hub (`hub/`)
 
 ## Agent-based installer
 
@@ -1084,50 +1083,6 @@ oc patch provisioning provisioning-configuration --type merge \
 oc rollout status deployment metal3-baremetal-operator -n openshift-machine-api
 ```
 
-??? note "New hub cluster"
-
-    Install RHACM, enable the SiteConfig operator and central infrastructure management.
-    Check the channel with
-    `oc get packagemanifest advanced-cluster-management -o jsonpath='{.status.channels[*].name}'`.
-    Without a `Provisioning` resource (`oc get provisioning` returns nothing, for example on a hub
-    installed with platform `none`), create it with `hub/provisioning.yaml`.
-
-    === "hub/rhacm.yaml"
-
-        ```yaml title="hub/rhacm.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/rhacm.yaml"
-        ```
-
-    === "hub/agentserviceconfig.yaml"
-
-        ```yaml title="hub/agentserviceconfig.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/agentserviceconfig.yaml"
-        ```
-
-    === "hub/provisioning.yaml"
-
-        ```yaml title="hub/provisioning.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/provisioning.yaml"
-        ```
-
-    === "Download: hub files"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/hub/rhacm.yaml
-        curl -L -O {{ page.canonical_url }}ztp/hub/agentserviceconfig.yaml
-        curl -L -O {{ page.canonical_url }}ztp/hub/provisioning.yaml
-        ```
-
-    Apply `rhacm.yaml` twice: the `MultiClusterHub` fails until the operator has
-    created its CRD.
-
-    ```shell title="Install RHACM and enable central infrastructure management"
-    oc apply -f rhacm.yaml
-    oc apply -f rhacm.yaml
-    oc apply -f agentserviceconfig.yaml
-    oc apply -f provisioning.yaml
-    ```
-
 ### Prepare the VMs
 
 The VMs from the [lab environment](#create-the-virtual-machines) must be powered off, without
@@ -1424,46 +1379,6 @@ oc delete clusterinstance rbohne-vcp1 -n ${NAMESPACE}
 
 Recreate the VMs with empty disks before you use another installation method, see
 [Redeploy the VMs](#redeploy-the-vms).
-
-??? quote "Without the SiteConfig operator: plain central infrastructure management"
-
-    These are the resources the default templates render, written by hand. Use them with MCE
-    without RHACM, or to understand what the SiteConfig operator creates. Create the secrets first.
-
-    === "cim/cluster.yaml"
-
-        ```yaml title="cim/cluster.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/cluster.yaml"
-        ```
-
-    === "cim/nmstateconfigs.yaml"
-
-        ```yaml title="cim/nmstateconfigs.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/nmstateconfigs.yaml"
-        ```
-
-    === "cim/baremetalhosts.yaml"
-
-        ```yaml title="cim/baremetalhosts.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/cim/baremetalhosts.yaml"
-        ```
-
-    === "Download: cim files"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/cim/cluster.yaml
-        curl -L -O {{ page.canonical_url }}ztp/cim/nmstateconfigs.yaml
-        curl -L -O {{ page.canonical_url }}ztp/cim/baremetalhosts.yaml
-        ```
-
-    ```shell title="Apply the CIM resources"
-    oc apply -f cluster.yaml
-    oc apply -f nmstateconfigs.yaml
-    oc apply -f baremetalhosts.yaml
-    ```
-
-    Apply the `NMStateConfig`s before the BareMetalHosts. The image service creates a new discovery
-    ISO whenever a matching `NMStateConfig` changes, already booted hosts must boot again.
 
 ## Comparison: bare metal IPI, agent-based and ZTP
 
