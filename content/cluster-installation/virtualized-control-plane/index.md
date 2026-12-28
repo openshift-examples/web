@@ -748,10 +748,12 @@ Prepare it as described in
     starts the sockets of the modular libvirt daemons `qemu interface network nodedev nwfilter secret storage`,
     but not `virtproxyd`. Only `virtproxyd` provides the legacy socket `/var/run/libvirt/libvirt-sock`,
     and `openshift-install` connects to `qemu:///system` through exactly this socket. Without it,
-    `openshift-install create cluster` fails immediately with a libvirt connection error.
+    `openshift-install create cluster` fails in the "Platform Provisioning Check" with
+    `failed to connect to libvirt: dial unix /var/run/libvirt/libvirt-sock: connect: no such file or directory`.
 
-    RHEL 10 enables `virtproxyd.socket` with the systemd preset when the package is installed, but
-    does not start it until the next reboot. Start it:
+    RHEL 9 and RHEL 10 enable `virtproxyd.socket` with the systemd preset when the package is
+    installed, but do not start it until the next reboot (tested with RHEL 9.9 and RHEL 10.3).
+    Doc bug [OCPBUGS-161962](https://redhat.atlassian.net/browse/OCPBUGS-161962). Start it:
 
     ```shell
     sudo systemctl enable --now virtproxyd.socket virtproxyd-ro.socket virtproxyd-admin.socket
@@ -1600,9 +1602,6 @@ Open tasks of this lab:
 * [x] Agent-based installation tested with OpenShift v5.0.5
 * [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) of the bare metal IPI and the agent-based
       installation (BareMetalHosts, Machines, MachineSets, nodes)
-* [ ] File the doc bug: "Preparing the provisioner node" does not start `virtproxyd.socket`,
-      `openshift-install` needs `/var/run/libvirt/libvirt-sock`, see [issue draft](issue-drafts/virtproxyd.md)
-      and [Requirements for the installer host](#requirements-for-the-installer-host)
 * [ ] File the doc bug: VCP agent-based installation step 5 "Boot each node from the agent ISO"
       does not explain how to mount, boot and eject the ISO via KubeVirt Redfish,
       see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
