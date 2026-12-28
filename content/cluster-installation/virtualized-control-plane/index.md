@@ -289,10 +289,27 @@ Before a new installation test, the VMs need empty disks. The chart defaults are
 (network `machine-network`, dummy MAC addresses, placeholder SSH key): always pass
 `-f lab-values.yaml` and run `helm repo update` first.
 
+After a successful installation, Ironic has already ejected the virtual media. After a failed or
+interrupted installation, an ISO can still be inserted. Eject it via Redfish before you delete the VMs:
+
+??? example "Eject the ISO from all VMs"
+
+    ```shell title="Eject the ISO from all VMs"
+    for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
+      echo $vm;
+
+      curl -k -X POST -u admin:$PASSWORD \
+        -H "Content-Type: application/json" \
+        -d '{}' \
+        https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
+
+    done;
+    ```
+
 1. **Recreate the node VMs, keep the provisioning VM**: the usual reset. Delete the node VMs
    (label `vcp-cluster=vcp1`, the provisioning VM does not have it), wait until their disks are
    gone and run `helm upgrade` again. Helm recreates the missing VMs with blank disks and
-   `runStrategy: Halted`. Eject inserted ISOs first, see [Power off and eject the ISO](#power-off-and-eject-the-iso).
+   `runStrategy: Halted`.
 
     ??? example "Recreate the node VMs"
 
@@ -421,14 +438,13 @@ another namespace than `rbohne-vcp1`.
     curl -L -O {{ page.canonical_url }}agent-based/agent-config.yaml
     ```
 
-!!! warning "Keep all host settings in `install-config.yaml`"
+!!! tip "Keep all host settings in `install-config.yaml`"
 
     As soon as `agent-config.yaml` contains `hosts`, the installer ignores the hosts of
     `install-config.yaml` (warning `hosts from install-config.yaml are ignored`). The BMC data is
     lost, and the new cluster gets no BareMetalHosts with BMC credentials. Keep name, role,
     MAC address, root device hints, `networkConfig` and `bmc` in `install-config.yaml`
-    `platform.baremetal.hosts`. The documentation does not mention this, doc bug
-    [OCPBUGS-161963](https://redhat.atlassian.net/browse/OCPBUGS-161963).
+    `platform.baremetal.hosts`.
 
 Without access to the public NTP pool (disconnected lab), add your NTP servers to `agent-config.yaml`,
 otherwise the host validation `NTP synchronized` fails:
@@ -470,8 +486,9 @@ sudo systemctl enable --now httpd
 !!! warning "The ISO contains secrets"
 
     The agent ISO contains the pull secret and the Redfish credentials of all hosts in clear text.
-    Remove it from the web server after the installation, see
-    [Eject the ISO and restart the VMs](#eject-the-iso-and-restart-the-vms).
+    Ironic ejects the virtual media automatically (which deletes the ISO PVCs), but the ISO file
+    stays on the web server. Remove it after the installation, see
+    [Restart the VMs and remove the ISO](#restart-the-vms-and-remove-the-iso).
 
 ### Boot the VMs from the ISO
 
@@ -531,7 +548,7 @@ done;
 ```
 
 Power on the VMs, the rendezvous host `control-plane-0` first. The order of the others does not
-matter, they only need to reach the rendezvous host on port 8090:
+matter:
 
 ```shell title="Power on all VMs"
 for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
@@ -618,7 +635,7 @@ oc get machines,machinesets -n openshift-machine-api
 
 See the [comparison with bare metal IPI](#comparison-bare-metal-ipi-agent-based-and-ztp) for the differences.
 
-### Eject the ISO and restart the VMs
+### Restart the VMs and remove the ISO
 
 You do not need to eject the ISO yourself. Ironic in the new cluster ejects the virtual media via
 KubeVirt Redfish when it registers the BareMetalHosts (platform `baremetal` with BMC data). The eject
@@ -650,43 +667,6 @@ Then stop serving the ISO on the provisioning VM:
 ```shell
 sudo systemctl disable --now httpd
 sudo rm /var/www/html/agent.x86_64.iso
-```
-
-### Power off and eject the ISO
-
-To reset the lab (for example before another installation method), power off the VMs first, then
-eject the ISO. The next installation also needs empty disks, see [Redeploy the VMs](#redeploy-the-vms).
-
-```shell title="Power off all VMs"
-for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
-  echo $vm;
-
-  curl -k -X POST -u admin:$PASSWORD \
-    -H "Content-Type: application/json" \
-    -d '{"ResetType": "ForceOff"}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/Actions/ComputerSystem.Reset
-
-done;
-```
-
-`ForceOff` stops the VM immediately. Use `GracefulShutdown` for a clean shutdown of the guest OS.
-List the supported reset types of a system:
-
-```shell
-curl -sk -u admin:$PASSWORD https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.control-plane-0 \
-  | jq '{PowerState, ResetTypes: .Actions["#ComputerSystem.Reset"]["ResetType@Redfish.AllowableValues"]}'
-```
-
-```shell title="Eject the ISO from all VMs"
-for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
-  echo $vm;
-
-  curl -k -X POST -u admin:$PASSWORD \
-    -H "Content-Type: application/json" \
-    -d '{}' \
-    https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
-
-done;
 ```
 
 `openshift-install destroy cluster` is not used with the agent-based installer.
@@ -867,9 +847,8 @@ sudo virsh pool-undefine <infra-id>-bootstrap
 Even after a successful installation, `destroy cluster` leaves the inactive storage pool
 `<infra-id>-bootstrap` defined, remove it with `virsh pool-undefine`.
 
-Power off the node VMs and eject the virtual media before you start again, see
-[Power off and eject the ISO](#power-off-and-eject-the-iso). Recreate the node VMs with empty disks,
-see [Redeploy the VMs](#redeploy-the-vms).
+Before you start again, eject the virtual media and recreate the node VMs with empty disks, see
+[Redeploy the VMs](#redeploy-the-vms).
 
 ### Troubleshooting: no IP address in the initramfs
 
@@ -1181,8 +1160,7 @@ To skip the import into RHACM, add `ManagedCluster` and `KlusterletAddonConfig` 
 
 The VMs from the [lab environment](#create-the-virtual-machines) must be powered off, without
 virtual media and with empty disks. If another installation method already ran on them, remove the
-cluster first: power off the VMs and eject the ISO, see [Power off and eject the ISO](#power-off-and-eject-the-iso),
-then recreate the VMs and their disks with the chart `ocp-v-vcp-lab`, see also
+cluster first: recreate the VMs and their disks with the chart `ocp-v-vcp-lab`, see also
 [Redeploy the VMs](#redeploy-the-vms). The provisioning VM is not needed for ZTP.
 
 ```shell title="Recreate the VMs with empty disks"
@@ -1485,7 +1463,7 @@ are available. After the installation, the `AgentClusterInstall` stays in state 
     ```
 
     The running VM keeps the CD-ROM until its next restart, see
-    [Eject the ISO and restart the VMs](#eject-the-iso-and-restart-the-vms).
+    [Restart the VMs and remove the ISO](#restart-the-vms-and-remove-the-iso).
 
 ### Day 2: BareMetalHosts are managed on the hub
 
@@ -1508,8 +1486,8 @@ Deleting the `ClusterInstance` deletes all rendered resources, including the `Ma
 oc delete clusterinstance rbohne-vcp1 -n ${NAMESPACE}
 ```
 
-Power off the VMs and eject the virtual media before you use another installation method, see
-[Power off and eject the ISO](#power-off-and-eject-the-iso).
+Recreate the VMs with empty disks before you use another installation method, see
+[Redeploy the VMs](#redeploy-the-vms).
 
 ??? quote "Without the SiteConfig operator: plain central infrastructure management"
 
