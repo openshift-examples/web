@@ -914,6 +914,8 @@ Ways to fix it:
 * **Recommended**: add `identifier: mac-address` and `mac-address` to the interface in
   `networkConfig`. NMState identifies the interface by its MAC address, `name` is only the
   name of the connection profile, see the KCS [7055875](https://access.redhat.com/kb/7055875).
+  The examples in the Red Hat documentation do not set it, see
+  [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959).
   The example files use this and the real interface name (`enp1s0`) as well.
 * Use the real interface name (`enp1s0`) in `networkConfig.interfaces[].name`
   and `routes.config[].next-hop-interface`.
@@ -1452,13 +1454,16 @@ Open tasks of this lab:
       see [issue draft](issue-drafts/sshkey.md)
 * [ ] File the issue: the boot steps of the agent-based installation (VCP documentation 4.1 step 5)
       are missing, see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
-* [ ] File a doc bug: the static network examples in "Installing on bare metal" and
+* [x] File a doc bug: the static network examples in "Installing on bare metal" and
       "Installing an on-premise cluster with the Agent-based Installer" use the interface name
       (`eth0`) without `identifier: mac-address`. Without it the NMState configuration only works if
       the name matches the name RHEL CoreOS gives the NIC, see the KCS
       [7055875](https://access.redhat.com/kb/7055875) and
-      [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs),
+      [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
+      Filed as [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959),
       see [issue draft](issue-drafts/nmstate-identifier.md)
+* [ ] Follow up [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959)
+      (`identifier: mac-address` missing in the static network examples of the documentation)
 * [ ] Follow up [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238)
       (provisioner node requirement missing in the virtualized control planes documentation)
 * [ ] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)

@@ -9,7 +9,8 @@ Type: documentation bug, OCPBUGS, component: Documentation (Installing on bare m
 
 !!! info "Status"
 
-    Draft, not filed yet. See the ToDo list of [Virtualized control planes](../index.md#todo).
+    Filed as [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959).
+    See the ToDo list of [Virtualized control planes](../index.md#todo).
 
 ## Title
 
