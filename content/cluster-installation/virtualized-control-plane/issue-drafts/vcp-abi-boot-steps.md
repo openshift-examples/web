@@ -91,41 +91,78 @@ and the BMC data from `install-config.yaml` is lost.
 ## Expected results
 
 Add sub-steps to step 5 for the virtualized control plane nodes. Tested with OpenShift 5.0.5 and
-KubeVirt Redfish 5.0, `<namespace>.<vm>` is the system ID from `bmc.address`:
+KubeVirt Redfish 5.0. The examples use these variables:
+
+```shell
+REDFISH_HOST=<kubevirt_redfish_route_host>   # host of the KubeVirt Redfish route
+PASSWORD=<redfish_password>                  # user admin of the KubeVirt Redfish configuration
+NAMESPACE=<vm_namespace>                     # namespace of the control plane VMs
+ISO_URL=http://<http_server>/agent.x86_64.iso
+```
+
+The system ID is `<namespace>.<vm>`, the same as in `bmc.address` of `install-config.yaml`.
 
 1. Host `agent.x86_64.iso` on an HTTP server that the hosting cluster can reach (step 4). The ISO
    contains the pull secret and the BMC credentials, remove it after the installation.
 2. Insert the ISO into each control plane VM:
 
-    ```text
-    POST /redfish/v1/Systems/<namespace>.<vm>/VirtualMedia/Cd/Actions/VirtualMedia.InsertMedia
-    {"Image": "<iso_url>"}
+    ```shell
+    for vm in control-plane-0 control-plane-1 control-plane-2 ; do
+      curl -k -X POST -u admin:$PASSWORD \
+        -H "Content-Type: application/json" \
+        -d '{"Image": "'"$ISO_URL"'"}' \
+        https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.InsertMedia
+    done
     ```
 
     KubeVirt Redfish downloads the ISO into a PVC per VM (storage class `datavolume.storage_class`
     of the KubeVirt Redfish configuration, shared storage).
 
-3. Wait until `GET /redfish/v1/Systems/<namespace>.<vm>/VirtualMedia/Cd` shows `"Inserted": true`
-   for every VM.
-4. Set a one-time boot override to the CD:
+3. Wait until every VM shows `"Inserted": true`:
 
-    ```text
-    PATCH /redfish/v1/Systems/<namespace>.<vm>
-    {"Boot": {"BootSourceOverrideTarget": "Cd", "BootSourceOverrideEnabled": "Once"}}
+    ```shell
+    for vm in control-plane-0 control-plane-1 control-plane-2 ; do
+      curl -sk -u admin:$PASSWORD \
+        https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd | jq -c '{Inserted, Image}'
+    done
     ```
 
-5. Power on the VMs, the rendezvous host first:
+4. Set a one-time boot override to the CD:
 
-    ```text
-    POST /redfish/v1/Systems/<namespace>.<vm>/Actions/ComputerSystem.Reset
-    {"ResetType": "On"}
+    ```shell
+    for vm in control-plane-0 control-plane-1 control-plane-2 ; do
+      curl -k -X PATCH -u admin:$PASSWORD \
+        -H "Content-Type: application/json" \
+        -d '{"Boot": {"BootSourceOverrideTarget": "Cd", "BootSourceOverrideEnabled": "Once"}}' \
+        https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}
+    done
+    ```
+
+5. Power on the VMs, the rendezvous host first (here `control-plane-0`):
+
+    ```shell
+    for vm in control-plane-0 control-plane-1 control-plane-2 ; do
+      curl -k -X POST -u admin:$PASSWORD \
+        -H "Content-Type: application/json" \
+        -d '{"ResetType": "On"}' \
+        https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/Actions/ComputerSystem.Reset
+    done
     ```
 
 6. After `agent wait-for install-complete`: Ironic in the new cluster ejects the virtual media when
    it registers the BareMetalHosts (platform `baremetal` with BMC data). The running VMs keep the
    CD-ROM until they restart (`RestartRequired=True` on the VM, the ISO PVC stays `Terminating`).
    Restart the VMs one at a time and wait for the node to be `Ready` before the next one. Then remove
-   the ISO from the HTTP server.
+   the ISO from the HTTP server. Without BMC data in `install-config.yaml`, eject the ISO yourself:
+
+    ```shell
+    for vm in control-plane-0 control-plane-1 control-plane-2 ; do
+      curl -k -X POST -u admin:$PASSWORD \
+        -H "Content-Type: application/json" \
+        -d '{}' \
+        https://${REDFISH_HOST}/redfish/v1/Systems/${NAMESPACE}.${vm}/VirtualMedia/Cd/Actions/VirtualMedia.EjectMedia
+    done
+    ```
 
 Add a note to step 2 or to the `agent-config.yaml` example: keep all host settings (including `bmc`)
 in `install-config.yaml` `platform.baremetal.hosts` and do not add `hosts` to `agent-config.yaml`,
