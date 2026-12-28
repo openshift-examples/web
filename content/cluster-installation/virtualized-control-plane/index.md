@@ -377,7 +377,7 @@ Each method has its own directory with the configuration files:
 * `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs, used by bare metal IPI
   **and** the agent-based installer
 * `agent-based/`: `agent-config.yaml` with the rendezvous IP
-* `ztp/`: `ClusterInstance` and BMC secret, hub preparation (`hub/`) and plain central
+* `ztp/`: `ClusterInstance` and BMC secrets, hub preparation (`hub/`) and plain central
   infrastructure management resources (`cim/`)
 
 ## Agent-based installer
@@ -1032,11 +1032,30 @@ Without `spec.osImages`, the assisted service uses the default list of RHEL Core
 installed MCE version.
 
 The BareMetalHost template must skip the certificate verification of the Redfish route, the route
-uses the default ingress certificate. `ClusterInstance` has no field for it, check the template:
+uses the default ingress certificate. `ClusterInstance` has no field for it. The default template
+`ai-node-templates-v1` sets `disableCertificateVerification: true` for every BareMetalHost, check it
+on your hub:
 
 ```shell
 oc get cm ai-node-templates-v1 -n open-cluster-management -o yaml | grep -i disableCertificateVerification
 ```
+
+??? example "Default installation templates (RHACM, OpenShift 5.0)"
+
+    The SiteConfig operator renders the resources of a `ClusterInstance` with these templates:
+    `ai-cluster-templates-v1` for the cluster, `ai-node-templates-v1` once per node.
+
+    === "hub/ai-node-templates-v1.yaml"
+
+        ```yaml title="hub/ai-node-templates-v1.yaml" hl_lines="41"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/ai-node-templates-v1.yaml"
+        ```
+
+    === "hub/ai-cluster-templates-v1.yaml"
+
+        ```yaml title="hub/ai-cluster-templates-v1.yaml"
+        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/ai-cluster-templates-v1.yaml"
+        ```
 
 Enable the SiteConfig operator if the pod is missing:
 
@@ -1046,11 +1065,28 @@ oc patch multiclusterhubs.operator.open-cluster-management.io multiclusterhub \
   --patch '[{"op": "add", "path":"/spec/overrides/components/-", "value": {"name":"siteconfig","enabled": true}}]'
 ```
 
-Let the Bare Metal Operator watch all namespaces if `watchAllNamespaces` is not `true`:
+Check that the Bare Metal Operator watches all namespaces. The cluster-baremetal-operator passes
+`watchAllNamespaces` as the environment variable `WATCH_NAMESPACE` to the Bare Metal Operator:
+empty means all namespaces, `openshift-machine-api` only its own namespace.
+
+```shell title="Check watchAllNamespaces"
+oc get provisioning provisioning-configuration -o jsonpath='{.spec.watchAllNamespaces}{"\n"}'
+oc get deployment metal3-baremetal-operator -n openshift-machine-api \
+  -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="WATCH_NAMESPACE")]}{"\n"}'
+```
+
+Expected: the first command prints `true`, the second shows `WATCH_NAMESPACE` with an empty
+`value` (no `valueFrom` with `metadata.namespace`). Symptom without it: the BareMetalHosts in
+`${NAMESPACE}` stay without status, `oc get bmh -n ${NAMESPACE}` shows an empty `STATE` column,
+and the KubeVirt Redfish logs show no requests from the hub.
+
+Let the Bare Metal Operator watch all namespaces if `watchAllNamespaces` is not `true`. The
+cluster-baremetal-operator then rolls out the Bare Metal Operator again:
 
 ```shell
 oc patch provisioning provisioning-configuration --type merge \
   -p '{"spec":{"watchAllNamespaces": true }}'
+oc rollout status deployment metal3-baremetal-operator -n openshift-machine-api
 ```
 
 ??? note "New hub cluster"
@@ -1183,27 +1219,45 @@ oc create secret generic pull-secret -n ${NAMESPACE} \
         curl -L -O {{ page.canonical_url }}ztp/pull-secret.yaml
         ```
 
-Create the BMC secret with the KubeVirt Redfish credentials. KubeVirt Redfish has only one
-user (`admin`), so all nodes share one secret: `bmcCredentialsName` in `clusterinstance.yaml`
-references `bmc-secret` for every node.
+Create one BMC secret per node with the KubeVirt Redfish credentials. KubeVirt Redfish has only
+one user (`admin`), but do not share one secret between the BareMetalHosts: the Bare Metal
+Operator does not support a shared credentials secret. Deleting one BareMetalHost can delete the
+shared secret, and the remaining BareMetalHosts report `registration error`
+(`BMC CredentialsName secret doesn't exist`), see
+[OCPBUGS-39027](https://redhat.atlassian.net/browse/OCPBUGS-39027) and the KCS
+[7150412](https://access.redhat.com/kb/7150412). `bmcCredentialsName` in
+`clusterinstance.yaml` references `<node>-bmc-secret`.
 
-=== "bmc-secret.yaml"
+=== "bmc-secrets.yaml"
 
-    ```yaml title="bmc-secret.yaml"
-    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/bmc-secret.yaml"
+    ```yaml title="bmc-secrets.yaml"
+    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/bmc-secrets.yaml"
     ```
 
-=== "Download: bmc-secret.yaml"
+=== "Download: bmc-secrets.yaml"
 
     ```shell
-    curl -L -O {{ page.canonical_url }}ztp/bmc-secret.yaml
+    curl -L -O {{ page.canonical_url }}ztp/bmc-secrets.yaml
     ```
 
 Insert the Redfish password and apply the file:
 
 ```shell
-oc apply -f bmc-secret.yaml
+oc apply -f bmc-secrets.yaml
 ```
+
+??? tip "BareMetalHost keeps the error status after you fixed the BMC secret"
+
+    A BareMetalHost with the annotation `baremetalhost.metal3.io/detached` is not refreshed until
+    it is touched. The assisted installer detaches the BareMetalHosts after the installation. If the
+    BareMetalHost is also paused, the error status does not clear after the fix: watch the error
+    count instead, it no longer increases. See the KCS
+    [7150412](https://access.redhat.com/kb/7150412).
+
+    ```shell title="Check error status and error count"
+    oc get bmh -n ${NAMESPACE} \
+      -o custom-columns='NAME:.metadata.name,OPSTATUS:.status.operationalStatus,ERROR:.status.errorType,COUNT:.status.errorCount'
+    ```
 
 ### Create the ClusterInstance
 
@@ -1250,7 +1304,7 @@ oc apply -f clusterinstance.yaml
 ??? note "GitOps: sync the ClusterInstance with Argo CD"
 
     Store `clusterinstance.yaml` in Git and let OpenShift GitOps sync it. Keep the pull secret and
-    the BMC secret out of Git. The Argo CD application controller needs permissions for
+    the BMC secrets out of Git. The Argo CD application controller needs permissions for
     `ClusterInstance` in the target namespace, see
     [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/edge_computing/ztp-preparing-the-hub-cluster).
 
@@ -1378,8 +1432,6 @@ To be answered by the test:
 
 * Does the CDI-based ISO download of KubeVirt Redfish trust the certificate of the image service
   route on the hub (default ingress certificate)?
-* Does the default BareMetalHost template `ai-node-templates-v1` set `disableCertificateVerification: true`?
-  If not, a custom node template is needed.
 * Hub: isar (shared hub, a cluster-admin grants `ClusterInstance` and `NMStateConfig` in the namespace,
   import into the RHACM of isar or `suppressedManifests`) or a dedicated hub cluster in VMs?
 * Minimal discovery ISO (default, the VMs download the rootfs from the image service route) or full ISO?
