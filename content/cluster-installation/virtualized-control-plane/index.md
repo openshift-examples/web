@@ -1611,11 +1611,7 @@ Open tasks of this lab:
       [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
       Filed as [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959),
       see [issue draft](issue-drafts/nmstate-identifier.md)
-* [ ] Follow up [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959)
-      (`identifier: mac-address` missing in the static network examples of the documentation)
-* [ ] Follow up [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238)
-      (provisioner node requirement missing in the virtualized control planes documentation)
-* [ ] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
+* [x] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
       so that the Helm charts `ocp-v-redfish` and `ocp-v-vcp-lab` are published
 * [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
 * [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
