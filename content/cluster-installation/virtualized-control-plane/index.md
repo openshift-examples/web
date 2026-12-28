@@ -1212,22 +1212,6 @@ oc create secret generic pull-secret -n ${NAMESPACE} \
   --from-file=.dockerconfigjson=pull-secret.txt
 ```
 
-??? note "Alternative: pull-secret.yaml"
-
-    Insert the pull secret and apply the file. Do not store the file with the pull secret in Git.
-
-    === "pull-secret.yaml"
-
-        ```yaml title="pull-secret.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/pull-secret.yaml"
-        ```
-
-    === "Download: pull-secret.yaml"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/pull-secret.yaml
-        ```
-
 Create one BMC secret per node with the KubeVirt Redfish credentials. KubeVirt Redfish has only
 one user (`admin`), but do not share one secret between the BareMetalHosts: the Bare Metal
 Operator does not support a shared credentials secret. Deleting one BareMetalHost can delete the
