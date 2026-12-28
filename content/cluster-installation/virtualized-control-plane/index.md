@@ -1128,34 +1128,6 @@ oc rollout status deployment metal3-baremetal-operator -n openshift-machine-api
     oc apply -f provisioning.yaml
     ```
 
-#### Permissions in the cluster namespace
-
-The namespace `admin` role of RHACM allows `BareMetalHost`, `InfraEnv`, `AgentClusterInstall`,
-`ClusterDeployment` and `Agent`, but not `ClusterInstance` and `NMStateConfig`. Without
-cluster-admin, a cluster-admin grants both in the namespace `rbohne-vcp1`. Adjust the subject in
-the file.
-
-=== "hub/ztp-namespace-rbac.yaml"
-
-    ```yaml title="hub/ztp-namespace-rbac.yaml"
-    --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/ztp-namespace-rbac.yaml"
-    ```
-
-=== "Download: hub/ztp-namespace-rbac.yaml"
-
-    ```shell
-    curl -L -O {{ page.canonical_url }}ztp/hub/ztp-namespace-rbac.yaml
-    ```
-
-```shell
-oc apply -f ztp-namespace-rbac.yaml
-oc auth can-i create clusterinstances.siteconfig.open-cluster-management.io -n ${NAMESPACE}
-```
-
-The SiteConfig operator creates the cluster-scoped `ManagedCluster` with its own service account.
-To skip the import into RHACM, add `ManagedCluster` and `KlusterletAddonConfig` to
-`spec.suppressedManifests` in the `ClusterInstance`.
-
 ### Prepare the VMs
 
 The VMs from the [lab environment](#create-the-virtual-machines) must be powered off, without
