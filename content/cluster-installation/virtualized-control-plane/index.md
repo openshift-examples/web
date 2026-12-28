@@ -471,6 +471,13 @@ sudo systemctl enable --now httpd
 
 ### Boot the VMs from the ISO
 
+!!! note
+
+    Step 5 "Boot each node from the agent ISO" of the
+    [documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-proc_virt_installing_vcp_abi_vcp_deploy)
+    does not explain how to insert, boot and eject the ISO via KubeVirt Redfish, doc bug
+    [OCPBUGS-161963](https://redhat.atlassian.net/browse/OCPBUGS-161963). The following steps fill the gap.
+
 All loops run against every VM in the namespace `rbohne-vcp1`. The VMs must be powered off.
 
 Insert the ISO as virtual media. KubeVirt Redfish 5.0 lists the virtual media device as `Cd`
@@ -1602,9 +1609,6 @@ Open tasks of this lab:
 * [x] Agent-based installation tested with OpenShift v5.0.5
 * [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) of the bare metal IPI and the agent-based
       installation (BareMetalHosts, Machines, MachineSets, nodes)
-* [ ] File the doc bug: VCP agent-based installation step 5 "Boot each node from the agent ISO"
-      does not explain how to mount, boot and eject the ISO via KubeVirt Redfish,
-      see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
 * [x] File a doc bug: the static network examples in "Installing on bare metal" and
       "Installing an on-premise cluster with the Agent-based Installer" use the interface name
       (`eth0`) without `identifier: mac-address`. Without it the NMState configuration only works if
