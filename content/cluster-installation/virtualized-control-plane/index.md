@@ -1318,25 +1318,6 @@ Insert the SSH public key and apply the file:
 oc apply -f clusterinstance.yaml
 ```
 
-??? note "GitOps: sync the ClusterInstance with Argo CD"
-
-    Store `clusterinstance.yaml` in Git and let OpenShift GitOps sync it. Keep the pull secret and
-    the BMC secrets out of Git. The Argo CD application controller needs permissions for
-    `ClusterInstance` in the target namespace, see
-    [Preparing the hub cluster for GitOps ZTP](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/deploy-ztp_preparing_the_hub_cluster_for_ztp).
-
-    === "hub/argocd-application.yaml"
-
-        ```yaml title="hub/argocd-application.yaml"
-        --8<-- "content/cluster-installation/virtualized-control-plane/ztp/hub/argocd-application.yaml"
-        ```
-
-    === "Download: hub/argocd-application.yaml"
-
-        ```shell
-        curl -L -O {{ page.canonical_url }}ztp/hub/argocd-application.yaml
-        ```
-
 ### Monitor the ZTP installation
 
 The SiteConfig operator renders and applies the manifests. The condition `RenderedTemplatesApplied`
