@@ -386,7 +386,7 @@ Each method has its own directory with the configuration files:
 You create an agent ISO, insert it into the VMs via Redfish and power them on yourself. The
 rendezvous host (`control-plane-0`) runs the assisted service and bootstraps the cluster, so you
 need no bootstrap VM and no libvirt on the installer host. This follows
-[Deploying a virtualized control plane with the Agent-based installer](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html-single/virtualized_control_planes/index#vcp-installing-cluster).
+[Deploying a virtualized control plane with the Agent-based installer](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-proc_virt_installing_vcp_abi_vcp_deploy).
 
 All commands run on the provisioning VM as `kni`, except the Redfish `curl` calls and the `oc`
 commands against the hosting cluster. Those need `REDFISH_HOST` and `PASSWORD` from
@@ -1601,10 +1601,12 @@ Open tasks of this lab:
 * [x] Agent-based installation tested with OpenShift v5.0.5
 * [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) of the bare metal IPI and the agent-based
       installation (BareMetalHosts, Machines, MachineSets, nodes)
-* [ ] File the issue: `virtproxyd` is missing in the provisioner node preparation,
-      see [issue draft](issue-drafts/virtproxyd.md) and [Requirements for the installer host](#requirements-for-the-installer-host)
-* [ ] File the issue: the boot steps of the agent-based installation (VCP documentation 4.1 step 5)
-      are missing, see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
+* [ ] File the doc bug: "Preparing the provisioner node" does not start `virtproxyd.socket`,
+      `openshift-install` needs `/var/run/libvirt/libvirt-sock`, see [issue draft](issue-drafts/virtproxyd.md)
+      and [Requirements for the installer host](#requirements-for-the-installer-host)
+* [ ] File the doc bug: VCP agent-based installation step 5 "Boot each node from the agent ISO"
+      does not explain how to mount, boot and eject the ISO via KubeVirt Redfish,
+      see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
 * [x] File a doc bug: the static network examples in "Installing on bare metal" and
       "Installing an on-premise cluster with the Agent-based Installer" use the interface name
       (`eth0`) without `identifier: mac-address`. Without it the NMState configuration only works if
