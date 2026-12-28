@@ -737,11 +737,10 @@ The installer host (provisioner node) runs the bootstrap VM with libvirt.
 Prepare it as described in
 [Preparing the provisioner node for OpenShift Container Platform installation](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-preparing_the_provisioner_node_for_openshift_install_install_a_bare_metal_ipi_cluster).
 
-!!! warning "Missing in the virtualized control planes documentation"
+!!! note
 
-    The [Virtualized control planes](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/install-vcp_understand_intro_vcp_understand)
-    documentation does not mention the provisioner node requirement for bare metal IPI,
-    see [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238).
+    The provisioner node requirement for bare metal IPI was added to the virtualized control planes documentation
+    with [OCPBUGS-152238](https://redhat.atlassian.net/browse/OCPBUGS-152238).
 
 !!! warning "Missing in the bare metal documentation: `virtproxyd`"
 
