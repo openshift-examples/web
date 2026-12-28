@@ -1610,14 +1610,6 @@ Open tasks of this lab:
 * [x] Agent-based installation tested with OpenShift v5.0.5
 * [x] [Comparison](#comparison-bare-metal-ipi-agent-based-and-ztp) of the bare metal IPI and the agent-based
       installation (BareMetalHosts, Machines, MachineSets, nodes)
-* [x] File a doc bug: the static network examples in "Installing on bare metal" and
-      "Installing an on-premise cluster with the Agent-based Installer" use the interface name
-      (`eth0`) without `identifier: mac-address`. Without it the NMState configuration only works if
-      the name matches the name RHEL CoreOS gives the NIC, see the KCS
-      [7055875](https://access.redhat.com/kb/7055875) and
-      [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
-      Filed as [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959),
-      see [issue draft](issue-drafts/nmstate-identifier.md)
 * [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
 * [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
 * [x] Decide the ZTP hub: isar (the hosting cluster) is the hub
