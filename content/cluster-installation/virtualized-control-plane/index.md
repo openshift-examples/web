@@ -38,7 +38,8 @@ Tested with:
 ## Lab environment
 
 This chapter prepares the hosting cluster: it installs KubeVirt Redfish and creates
-the VMs for the example cluster. All files are in the directory `lab-environment/`.
+the VMs for the example cluster with two Helm charts. The values files and the RBAC
+file are in the directory `lab-environment/`.
 After this chapter, the VMs behave like bare metal hosts with a Redfish BMC and you
 can continue with one of the [installation methods](#installation-methods).
 
@@ -55,7 +56,8 @@ VMs in the namespace `rbohne-vcp1` on the hosting cluster:
 |worker-0|10.32.98.16|0E:C0:EF:20:62:10|rbohne-vcp1.worker-0|
 |worker-1|10.32.98.17|0E:C0:EF:20:62:11|rbohne-vcp1.worker-1|
 
-The MAC addresses must match in the VM manifests and in `install-config.yaml`.
+The MAC addresses must match in `lab-environment/lab-values.yaml` (VMs),
+`baremetal-ipi/install-config.yaml` and `ztp/clusterinstance.yaml`.
 
 ### Install KubeVirt Redfish
 
@@ -371,14 +373,15 @@ with one of these methods:
 |---|---|---|
 |[Agent-based installer](#agent-based-installer)|You, via Redfish virtual media by hand|Tested (v5.0.5)|
 |[Bare metal IPI](#bare-metal-ipi)|The installer (Ironic on the bootstrap VM)|Tested (v5.0.5)|
-|[Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp)|The hub cluster (Ironic on the hub, RHACM)|Draft, not tested|
+|[Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp)|The hub cluster (Ironic on the hub, RHACM)|Tested (v5.0.5)|
 
-Each method has its own directory with the configuration files:
+The lab environment files are in `lab-environment/`. Each method has its own directory with the
+configuration files:
 
 * `baremetal-ipi/`: `install-config.yaml` including the BMC addresses of the VMs, used by bare metal IPI
   **and** the agent-based installer
 * `agent-based/`: `agent-config.yaml` with the rendezvous IP
-* `ztp/`: `ClusterInstance` and BMC secrets, hub preparation (`hub/`) and plain central
+* `ztp/`: `ClusterInstance`, pull secret and BMC secrets, hub preparation (`hub/`) and plain central
   infrastructure management resources (`cim/`)
 
 ## Agent-based installer
@@ -652,7 +655,7 @@ sudo rm /var/www/html/agent.x86_64.iso
 ### Power off and eject the ISO
 
 To reset the lab (for example before another installation method), power off the VMs first, then
-eject the ISO. The next installation also needs empty disks, see [Prepare the VMs](#prepare-the-vms).
+eject the ISO. The next installation also needs empty disks, see [Redeploy the VMs](#redeploy-the-vms).
 
 ```shell title="Power off all VMs"
 for vm in $( oc get vm -n ${NAMESPACE} -l redfish-enabled=true -o custom-columns='NAME:.metadata.name' --no-headers ) ; do
@@ -864,7 +867,9 @@ sudo virsh pool-undefine <infra-id>-bootstrap
 Even after a successful installation, `destroy cluster` leaves the inactive storage pool
 `<infra-id>-bootstrap` defined, remove it with `virsh pool-undefine`.
 
-Power off the node VMs and eject the virtual media before you start again.
+Power off the node VMs and eject the virtual media before you start again, see
+[Power off and eject the ISO](#power-off-and-eject-the-iso). Recreate the node VMs with empty disks,
+see [Redeploy the VMs](#redeploy-the-vms).
 
 ### Troubleshooting: no IP address in the initramfs
 
@@ -1200,7 +1205,11 @@ for vm in $( oc get vm -n ${VM_NAMESPACE} -l redfish-enabled=true -o custom-colu
 done;
 ```
 
-!!! warning "Exclude the VMs from the descheduler of the hosting cluster"
+!!! warning "Lab only: exclude the VMs from the descheduler of the hosting cluster"
+
+    This applies only to this lab setup, with the node disks on ODF and the descheduler active on
+    the hosting cluster. A virtualized control plane as described in the documentation uses LVM
+    storage, so its VMs are not live migratable at all.
 
     The descheduler of the hosting cluster isar runs the profile `KubeVirtRelieveAndMigrate` in mode
     `Automatic`. In the test, it evicted the `virt-launcher` pod of worker-0 during the installation
@@ -1215,6 +1224,12 @@ done;
     `descheduler.alpha.kubernetes.io/prefer-no-eviction` in `spec.template.metadata.annotations`
     of the `VirtualMachine`. Only the presence of the annotation counts, not the value, see
     [Control which VMs the descheduler evicts](https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0/optimize-virt_configuring_descheduler_evictions).
+
+    From version 0.1.1 the chart `ocp-v-vcp-lab` sets the annotation itself
+    (`descheduler.preferNoEviction: true`, default), see
+    [openshift-examples/charts#2](https://github.com/openshift-examples/charts/pull/2).
+    The test ran with an older chart version. With an older chart, patch the VMs after every
+    `helm upgrade` that recreates them:
 
     ```shell title="Exclude the VMs from the descheduler"
     for vm in control-plane-0 control-plane-1 control-plane-2 worker-0 worker-1 ; do
@@ -1232,10 +1247,6 @@ done;
     ```
 
     Every running VM shows `true` in the column `NOEVICT`.
-
-    Patch the VMs again after every `helm upgrade` that recreates them. From version 0.1.1 the
-    chart `ocp-v-vcp-lab` sets the annotation itself (`descheduler.preferNoEviction: true`, default),
-    see [openshift-examples/charts#2](https://github.com/openshift-examples/charts/pull/2).
 
 ### Create the secrets
 
@@ -1574,7 +1585,7 @@ Differences:
 |Installer metadata|ConfigMap `openshift-config/openshift-install`, invoker `user`|ConfigMap `openshift-install-manifests`, invoker `agent-installer`|ConfigMap `openshift-install-manifests`, invoker `assisted-installer-operator`|
 |Additional MachineConfigs|none|`50-masters/workers-chrony-configuration`, `50-masters/workers-iscsi-nic-reapply`, `99-assisted-installer-master-ssh`|the same as agent-based|
 |Kernel arguments, NetworkManager|`ip=dhcp` (the static keyfile wins), additional inactive "Wired Connection" profile|no `ip=` argument, no additional profile|no `ip=` argument, no additional profile|
-|VMI re-creations|several after the bootstrap (machine config rollout, Ironic power actions)|one per node during the installation (reboot after writing the disk), none afterwards|three per node during the installation (first boot of the ISO, second boot for inspection, reboot after writing the disk), none afterwards. In the test control-plane-2 had one extra power cycle and worker-0 two extra restarts, see the [descheduler warning](#prepare-the-vms)|
+|VMI re-creations|several after the bootstrap (machine config rollout, Ironic power actions)|one per node during the installation (reboot after writing the disk), none afterwards|three per node during the installation (first boot of the ISO for the Ironic inspection, second boot of the ISO for provisioning, reboot after writing the disk), none afterwards. In the test control-plane-2 had one extra power cycle and worker-0 two extra restarts, see the [descheduler warning](#prepare-the-vms)|
 |Virtual media after the installation|ejected by Ironic during provisioning|ejected by Ironic when it registers the BareMetalHosts, the running VMs keep the CD-ROM until a restart|ejected by Ironic on the hub before the reboot after writing the disk, boot override to the disk|
 |Bare metal node management (day 2)|The BareMetalHosts live in the cluster with the KubeVirt Redfish BMC addresses, Ironic of the cluster controls the power state. Scale with a new BareMetalHost and the MachineSet.|The same as bare metal IPI|The BareMetalHosts with the BMC addresses and credentials live on the hub (namespace `rbohne-vcp1`). In the cluster they are `externallyProvisioned` and `unmanaged` with an empty BMC address, the cluster cannot control the power state of its own VMs. Add nodes through the `ClusterInstance` on the hub, see [Day 2](#day-2-baremetalhosts-are-managed-on-the-hub).|
 |Fleet management|none|none|imported into the RHACM of the hub about 30 seconds after the installation, policy and observability addons available|
