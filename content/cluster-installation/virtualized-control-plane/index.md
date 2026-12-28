@@ -280,6 +280,56 @@ oc get vm provisioning -n ${NAMESPACE} \
     * Before you delete the provisioning VM, run `sudo subscription-manager unregister` on it to
       avoid stale systems in the subscription inventory.
 
+#### Redeploy the VMs
+
+Before a new installation test, the VMs need empty disks. The chart defaults are generic
+(network `machine-network`, dummy MAC addresses, placeholder SSH key): always pass
+`-f lab-values.yaml` and run `helm repo update` first.
+
+1. **Recreate the node VMs, keep the provisioning VM**: the usual reset. Delete the node VMs
+   (label `vcp-cluster=vcp1`, the provisioning VM does not have it), wait until their disks are
+   gone and run `helm upgrade` again. Helm recreates the missing VMs with blank disks and
+   `runStrategy: Halted`. Eject inserted ISOs first, see [Power off and eject the ISO](#power-off-and-eject-the-iso).
+
+    ??? example "Recreate the node VMs"
+
+        ```shell title="Recreate the node VMs"
+        helm repo update
+        oc delete vm -n ${NAMESPACE} -l vcp-cluster=vcp1 --wait
+        oc get vm,dv,pvc -n ${NAMESPACE}
+        helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
+          --namespace ${NAMESPACE} -f lab-values.yaml
+        ```
+
+2. **Recreate everything, including the provisioning VM**: uninstall the release, wait until all
+   VMs, DataVolumes and PVCs are gone and install it again. cloud-init sets up the provisioning
+   VM from scratch, copy the pull secret again. Unregister the provisioning VM first, see the
+   notes above.
+
+    ??? example "Recreate all VMs"
+
+        ```shell title="Recreate all VMs"
+        helm repo update
+        helm uninstall vcp1 --namespace ${NAMESPACE}
+        oc get vm,dv,pvc -n ${NAMESPACE}
+        helm upgrade --install vcp1 openshift-examples/ocp-v-vcp-lab \
+          --namespace ${NAMESPACE} -f lab-values.yaml
+        ```
+
+3. **Keep the disks, apply spec changes only**: for example a new chart version with other CPU,
+   memory or labels. Running VMs show `RestartRequired` and need a restart, halted VMs use the
+   new spec on their next start via Redfish. `helm upgrade --force` does not reset the disks.
+
+    ??? example "Apply spec changes"
+
+        ```shell title="Apply spec changes"
+        helm repo update
+        helm upgrade vcp1 openshift-examples/ocp-v-vcp-lab \
+          --namespace ${NAMESPACE} -f lab-values.yaml
+        oc get vm -n ${NAMESPACE}
+        virtctl restart -n ${NAMESPACE} <vm>
+        ```
+
 ### Check the Redfish API
 
 ```shell
@@ -1080,8 +1130,8 @@ To skip the import into RHACM, add `ManagedCluster` and `KlusterletAddonConfig` 
 The VMs from the [lab environment](#create-the-virtual-machines) must be powered off, without
 virtual media and with empty disks. If another installation method already ran on them, remove the
 cluster first: power off the VMs and eject the ISO, see [Power off and eject the ISO](#power-off-and-eject-the-iso),
-then recreate the VMs and their disks with the chart `ocp-v-vcp-lab`. The provisioning VM is not
-needed for ZTP.
+then recreate the VMs and their disks with the chart `ocp-v-vcp-lab`, see also
+[Redeploy the VMs](#redeploy-the-vms). The provisioning VM is not needed for ZTP.
 
 ```shell title="Recreate the VMs with empty disks"
 helm uninstall vcp1 --namespace ${NAMESPACE}

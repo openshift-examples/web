@@ -3,7 +3,7 @@
 cluster: vcp1
 
 nodes:
-  network: localnet-br-ex-coe
+  network: coe-bridge
   storageClass: odf-replica-two-block
   # Lists are replaced as a whole, list all VMs
   list:
