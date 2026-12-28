@@ -1611,8 +1611,6 @@ Open tasks of this lab:
       [Troubleshooting](#troubleshooting-no-ip-address-in-the-initramfs).
       Filed as [OCPBUGS-161959](https://redhat.atlassian.net/browse/OCPBUGS-161959),
       see [issue draft](issue-drafts/nmstate-identifier.md)
-* [x] Merge [openshift-examples/charts#1](https://github.com/openshift-examples/charts/pull/1)
-      so that the Helm charts `ocp-v-redfish` and `ocp-v-vcp-lab` are published
 * [ ] Test `ocp-v-redfish` with `createClusterRole: true` (installation as cluster-admin)
 * [x] Write the [Zero Touch Provisioning (ZTP)](#zero-touch-provisioning-ztp) section
 * [x] Decide the ZTP hub: isar (the hosting cluster) is the hub
