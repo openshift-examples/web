@@ -1214,8 +1214,7 @@ oc create secret generic pull-secret -n ${NAMESPACE} \
 
 ??? note "Alternative: pull-secret.yaml"
 
-    For example for GitOps with a secret management tool. Insert the pull secret, do not store the
-    file with the pull secret in Git.
+    Insert the pull secret and apply the file. Do not store the file with the pull secret in Git.
 
     === "pull-secret.yaml"
 
