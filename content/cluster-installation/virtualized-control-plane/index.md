@@ -698,7 +698,9 @@ important settings, shown on the first host. The file has no `fips: true`: the r
     the bootstrap VM crash-loops with
     `ConfigFileValueError: ... kernel_append_params ... sshkey="ssh-ed25519 ... -- Unexpected end-of-input`.
     The installer copies `sshKey` into the Ironic kernel parameters, and the line break ends the
-    value. Tested with OpenShift 5.0.5.
+    value. Tested with OpenShift 5.0.5. Known issue
+    [METAL-250](https://redhat.atlassian.net/browse/METAL-250), see also
+    [Bugzilla 2083765](https://bugzilla.redhat.com/show_bug.cgi?id=2083765).
 
 The same file is used by the [agent-based installer](#agent-based-installer).
 
@@ -1599,7 +1601,8 @@ Open tasks of this lab:
       installation (BareMetalHosts, Machines, MachineSets, nodes)
 * [ ] File the issue: `virtproxyd` is missing in the provisioner node preparation,
       see [issue draft](issue-drafts/virtproxyd.md) and [Requirements for the installer host](#requirements-for-the-installer-host)
-* [ ] File the issue: multiple SSH keys in `sshKey` break Ironic on the bootstrap VM,
+* [ ] File a doc bug: bare metal IPI supports only one SSH key on one line in `sshKey`
+      (known issue [METAL-250](https://redhat.atlassian.net/browse/METAL-250)),
       see [issue draft](issue-drafts/sshkey.md)
 * [ ] File the issue: the boot steps of the agent-based installation (VCP documentation 4.1 step 5)
       are missing, see [issue draft](issue-drafts/vcp-abi-boot-steps.md)
