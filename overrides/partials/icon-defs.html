@@ -1,0 +1,25 @@
+{#-
+  Shared SVG definitions (gradients, masks) for custom icons in overrides/.icons.
+
+  Why: Material renders the nav entry of the active page twice (a hidden
+  <label for="__toc"> with display:none plus the visible <a>). Inline SVG
+  icons with their own <defs> therefore produce duplicate IDs, and url(#id)
+  resolves to the copy inside the display:none element -> the gradient is not
+  painted and the icon disappears (partially).
+
+  Fix: icons must NOT contain <defs>; define them here once per page in an
+  SVG that is never display:none, and reference them via url(#icon-...).
+-#}
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"
+     style="position:absolute;width:0;height:0;overflow:hidden">
+  <defs>
+    <!-- ibm/bob_head.svg -->
+    <linearGradient id="icon-bob-mask-gradient" x1="-2016.953" y1="4199.361" x2="-2005.859" y2="4199.361" gradientTransform="matrix(0 .631 1 0 -4183.361 1279.682)" gradientUnits="userSpaceOnUse"><stop offset=".134" stop-opacity="0"/><stop offset=".873"/></linearGradient>
+    <linearGradient id="icon-bob-gradient" x1="0" y1="32" x2="32" y2="0" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="#a16efb"/><stop offset=".9" stop-color="#0e61fa"/></linearGradient>
+    <mask id="icon-bob-mask" x="0" y="0" width="32" height="32" maskUnits="userSpaceOnUse"><path d="M29.718 15.25a13.67 13.67 0 0 0-9.991-12.476A1.747 1.747 0 0 0 18 1.25h-4c-.887 0-1.615.667-1.727 1.524A13.67 13.67 0 0 0 2.282 15.25H0v1.5h32v-1.5h-2.282zM12.25 4.337V13h1.5V3a.25.25 0 0 1 .25-.25h4a.25.25 0 0 1 .25.25v10h1.5V4.337a12.183 12.183 0 0 1 8.468 10.913H3.782A12.183 12.183 0 0 1 12.25 4.337z" fill="#fff"/><path d="M21 7v7H11V7h10z" fill="url(#icon-bob-mask-gradient)"/></mask>
+    <!-- portworx/portworx.svg -->
+    <linearGradient id="icon-portworx-gradient-1" x1="58.78" y1="5.98" x2="58.78" y2="56.31" gradientTransform="translate(0 151.28) scale(1 -1)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff7825"/><stop offset=".15" stop-color="#f46822"/><stop offset=".5" stop-color="#df481c"/><stop offset=".8" stop-color="#d23418"/><stop offset="1" stop-color="#cd2d17"/></linearGradient>
+    <linearGradient id="icon-portworx-gradient-2" x1="39.91" y1="121.09" x2="116.13" y2="121.09" gradientTransform="translate(0 151.28) scale(1 -1)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e63c0c"/><stop offset=".24" stop-color="#e8410e"/><stop offset=".52" stop-color="#ee5014"/><stop offset=".83" stop-color="#f8681e"/><stop offset="1" stop-color="#ff7825"/></linearGradient>
+    <linearGradient id="icon-portworx-gradient-3" x1="39.6" y1="79.67" x2="116.13" y2="79.67" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff7825"/><stop offset=".32" stop-color="#f5601b"/><stop offset=".75" stop-color="#ea4610"/><stop offset="1" stop-color="#e63c0c"/></linearGradient>
+  </defs>
+</svg>
